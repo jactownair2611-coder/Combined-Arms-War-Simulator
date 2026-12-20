@@ -146,6 +146,7 @@
         <div class="hud-read"><span>HEADING</span><b id="hud-heading">000</b><small>DEGREES</small></div>
         <div class="hud-read"><span>LOAD</span><b id="hud-g">1.0</b><small>GAME SCALE</small></div>
         <div class="hud-read"><span>HULL / AIRFRAME</span><b id="hud-health">100%</b><small>CONDITION</small></div>
+        <div id="component-status" class="component-status"></div>
         <div class="hud-read"><span>FUEL</span><b id="hud-fuel">100%</b><small>REMAINING</small></div>
       </div>
       <div class="hud-right">
@@ -159,6 +160,8 @@
         <button id="btn-map" class="hud-button">TACTICAL MAP [M]</button>
         <button id="btn-commands" class="hud-button">COMMANDS [P]</button>
         <button id="btn-engage" class="hud-button engage-button">ENGAGE ACTION [F]</button>
+        <button id="btn-scan" class="hud-button">SEARCH PING [N]</button>
+        <button id="btn-deck" class="hud-button">DECK OPS [L]</button>
         <div class="switch-unit"><span>SWITCH VEHICLE</span><b>1 AIR</b><b>2 SEA</b><b>3 LAND</b></div>
         <span class="control-hint">WASD / ARROWS MOVE • SHIFT THROTTLE • Q/E TURN • ESC PAUSE</span>
       </div>
@@ -178,7 +181,7 @@
         <div class="overlay-panel debrief-panel"><div class="eyebrow">AFTER ACTION REPORT</div><h2 id="debrief-title">OPERATION COMPLETE</h2><p id="debrief-result" class="muted"></p><div id="debrief-stats" class="debrief-stats"></div><div class="side-title"><h3>EVENT LOG</h3><span>MISSION RECORD</span></div><div id="debrief-log" class="debrief-log"></div><div class="page-bottom"><button id="btn-open-replay" class="btn">REVIEW REPLAY</button><button id="btn-close-debrief" class="btn primary">RETURN TO COMMAND</button></div></div>
       </div>
       <div id="replay-overlay" class="overlay hidden">
-        <div class="overlay-panel replay-panel"><div class="side-title"><h3>MISSION REPLAY TRACK</h3><span>RECORDED PLAYER PATH</span></div><canvas id="replay-canvas"></canvas><div id="replay-time" class="muted">T+0 SEC</div><input id="replay-slider" type="range" min="0" max="100" value="100"><p class="muted">This prototype provides a recorded tactical path and event review, not a full 3D replay viewer.</p><button id="btn-close-replay" class="btn">CLOSE REPLAY</button></div>
+        <div class="overlay-panel replay-panel"><div class="side-title"><h3>MISSION REPLAY TRACK</h3><span>RECORDED PLAYER PATH</span></div><canvas id="replay-canvas"></canvas><div class="replay-controls"><div id="replay-time" class="muted">T+0 SEC</div><button id="btn-replay-play" class="btn">PLAY</button><label>PLAYBACK <select id="replay-speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label></div><input id="replay-slider" type="range" min="0" max="100" value="100"><p class="muted">3D scene replay with orbit camera and recorded unit trajectories.</p><button id="btn-close-replay" class="btn">CLOSE REPLAY</button></div>
       </div>
     </section>
   </main>
