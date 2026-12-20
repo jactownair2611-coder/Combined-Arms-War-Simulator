@@ -44,6 +44,14 @@ const missions = [
     win: 'Secure the forward objective and retain two friendly units.',
     loss: 'Your vehicle is disabled or the convoy is lost.',
     branch: 'ground', required: 4
+  },
+  {
+    id: 'undersea', title: 'Undersea Search & Rescue', theater: 'NORTHERN SHELF • SUBSURFACE',
+    description: 'Search a wide ocean sector for an emergency locator, then transfer to a rescue aircraft to recover the marked crew.',
+    objectives: ['Sweep the search area with abstract locator pulses', 'Confirm the emergency beacon', 'Reach the rescue marker with a utility helicopter'],
+    win: 'Locate the beacon and complete the rescue transfer.',
+    loss: 'Your vehicle is disabled or the search operation is abandoned.',
+    branch: 'sea', required: 2, vehicle: 'sub'
   }
 ];
 
@@ -219,6 +227,10 @@ function renderMissions() {
     card.addEventListener('click', () => {
       state.selectedMission = m.id;
       state.mission = m;
+      if (m.vehicle) setSelectedVehicle(m.vehicle);
+      else if (m.id === 'amphibious') setSelectedVehicle('escort');
+      else if (m.id === 'armored') setSelectedVehicle('tank');
+      else setSelectedVehicle('multirole');
       document.querySelectorAll('.mission-card').forEach(c => c.classList.remove('selected'));
       card.classList.add('selected');
       $('btn-deploy-mission').disabled = false;
@@ -267,7 +279,11 @@ function createVehicle(kind, side = 'friendly') {
 
   if (kind === 'jet' || kind === 'attack' || kind === 'helo') {
     const isHelo = kind === 'helo';
-    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(isHelo ? 0.48 : 0.25, isHelo ? 0.55 : 0.34, isHelo ? 4.6 : 5.8, 18), bodyMat);
+    const fuselage = new THREE.Mesh(isHelo ? new THREE.CylinderGeometry(0.48, 0.55, 4.6, 18) : new THREE.LatheGeometry([
+      new THREE.Vector2(0.08, -3.2), new THREE.Vector2(0.2, -2.9), new THREE.Vector2(0.32, -2.1),
+      new THREE.Vector2(0.43, -1.1), new THREE.Vector2(0.46, 0.5), new THREE.Vector2(0.4, 1.8),
+      new THREE.Vector2(0.29, 2.9), new THREE.Vector2(0.24, 3.2)
+    ], 20), bodyMat);
     fuselage.rotation.x = Math.PI / 2;
     fuselage.position.y = 0.1;
     group.add(fuselage);
@@ -276,7 +292,26 @@ function createVehicle(kind, side = 'friendly') {
       nose.rotation.x = -Math.PI / 2;
       nose.position.set(0, 0.1, -3.4);
       group.add(nose);
-      addBox(group, [6.4, 0.14, kind === 'attack' ? 2.4 : 1.8], [0, 0, 0.1], bodyMat, [0, 0, 0]);
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(-0.72, -1.35); wingShape.lineTo(-5.0, -0.05); wingShape.lineTo(-4.45, 1.3);
+      wingShape.lineTo(-0.8, 0.78); wingShape.lineTo(0.8, 0.78); wingShape.lineTo(4.45, 1.3);
+      wingShape.lineTo(5.0, -0.05); wingShape.lineTo(0.72, -1.35); wingShape.closePath();
+      const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(wingShape, { depth: 0.13, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.035, bevelThickness: 0.025 }), bodyMat);
+      wing.rotation.x = Math.PI / 2; wing.position.y = -0.04; group.add(wing);
+      const flapL = new THREE.Group(), flapR = new THREE.Group();
+      addBox(flapL, [1.55, 0.08, 0.34], [0, 0, 0], darkMat);
+      addBox(flapR, [1.55, 0.08, 0.34], [0, 0, 0], darkMat);
+      flapL.position.set(-2.55, -0.02, 0.78); flapR.position.set(2.55, -0.02, 0.78);
+      group.add(flapL, flapR); group.userData.controlSurfaces = [flapL, flapR];
+      for (const x of [-3.7, 3.7]) {
+        const tipLight = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), new THREE.MeshBasicMaterial({ color: x < 0 ? 0x55aaff : 0xff5544 }));
+        tipLight.position.set(x, 0.04, 0.4); group.add(tipLight);
+      }
+      const seamMat = new THREE.MeshStandardMaterial({ color: 0x354652, metalness: 0.25, roughness: 0.72 });
+      for (const x of [-1.7, -0.85, 0.85, 1.7]) {
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 1.1), seamMat);
+        seam.position.set(x, 0.085, 0.05); group.add(seam);
+      }
       addBox(group, [2.7, 0.12, 1.0], [0, 0.15, 2.25], bodyMat);
       addBox(group, [0.14, 0.85, 1.0], [0, 0.55, 2.3], accentMat, [0.15, 0, 0]);
       addBox(group, [1.9, 0.12, 0.7], [0, 0.05, 2.65], bodyMat);
@@ -324,7 +359,20 @@ function createVehicle(kind, side = 'friendly') {
     group.userData.kind = kind;
   } else if (kind === 'carrier' || kind === 'ship') {
     const carrier = kind === 'carrier';
-    const hull = addBox(group, carrier ? [21, 3.0, 56] : [10, 2.0, 28], [0, 0, 0], bodyMat);
+    const hullShape = new THREE.Shape();
+    const half = carrier ? 10.5 : 5.2;
+    const length = carrier ? 28 : 14;
+    hullShape.moveTo(-half * 0.62, -length);
+    hullShape.lineTo(half * 0.62, -length);
+    hullShape.lineTo(half, length * 0.62);
+    hullShape.lineTo(half * 0.84, length);
+    hullShape.lineTo(-half * 0.84, length);
+    hullShape.lineTo(-half, length * 0.62);
+    hullShape.closePath();
+    const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape, { depth: carrier ? 2.6 : 1.8, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.35, bevelThickness: 0.25 }), bodyMat);
+    hull.rotation.x = Math.PI / 2;
+    hull.position.y = -1.3;
+    group.add(hull);
     const deck = addBox(group, carrier ? [24, 0.45, 58] : [11, 0.35, 29], [0, 1.65, 0], material(0x343d46, 0.3, 0.82));
     const bridge = addBox(group, carrier ? [5.0, 7.5, 8] : [4.0, 4.0, 6], [carrier ? 7.2 : 1.5, carrier ? 5.6 : 4.5, 4], bodyMat);
     addBox(group, [0.12, 0.1, carrier ? 48 : 21], [0, 1.92, 0], material(0xd6d0bc, 0.05, 0.8));
@@ -340,6 +388,17 @@ function createVehicle(kind, side = 'friendly') {
     for (const x of [-1, 1]) {
       const wake = addBox(group, [0.5, 0.07, carrier ? 38 : 18], [x * (carrier ? 10 : 5), -0.2, 0], material(0x6da2b1, 0, 0.9));
       wake.visible = false;
+    }
+    if (carrier) {
+      for (let i = 0; i < 5; i++) {
+        const cable = addBox(group, [21, 0.035, 0.07], [0, 1.91, 7 + i * 2.2], material(0xd6d0bc, 0.15, 0.8));
+        cable.userData.arrestorVisual = true;
+      }
+      const launchRail = addBox(group, [1.1, 0.07, 48], [0, 1.94, -1], material(0x8998a1, 0.7, 0.35));
+      const shuttle = addBox(group, [2.4, 0.18, 1.6], [0, 2.05, 18], material(0xc6a96b, 0.55, 0.4));
+      group.userData.launchRail = launchRail; group.userData.deckShuttle = shuttle;
+      const elevator = addBox(group, [6.5, 0.08, 7.5], [-7.6, 1.94, -11], material(0x7b8991, 0.45, 0.6));
+      group.userData.elevator = elevator;
     }
     group.userData.kind = carrier ? 'carrier' : 'ship';
     group.userData.deck = deck;
