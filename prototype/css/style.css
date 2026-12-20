@@ -231,3 +231,24 @@ input[type=radio] { accent-color:var(--cyan); }
   .event-log { left:5px; bottom:93px; width:165px; font-size:7px; }
   .command-grid { grid-template-columns:1fr; }
 }
+
+
+/* Additional simulation readouts and full-scene replay controls */
+.component-status { display:grid; gap:4px; padding:7px 8px; background:rgba(5,17,26,.72); border-left:2px solid rgba(224,189,114,.55); }
+.component-status div { display:grid; grid-template-columns:1fr auto; align-items:center; gap:3px 7px; }
+.component-status span { color:#7693a4; font:7px 'IBM Plex Mono',monospace; letter-spacing:.08em; }
+.component-status b { color:#d4e4ed; font:500 8px 'IBM Plex Mono',monospace; }
+.component-status i { grid-column:1 / -1; height:2px; background:#1a3343; display:block; }
+.component-status em { display:block; height:100%; background:#79b9a5; }
+.replay-controls { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin:8px 0; }
+.replay-controls label { display:flex; align-items:center; gap:8px; color:#7595a8; font:9px 'IBM Plex Mono',monospace; }
+.replay-controls select { background:#0a1824; color:#d5e4ed; border:1px solid #38576c; padding:7px 9px; }
+#replay-canvas { cursor:grab; touch-action:none; }
+#replay-canvas:active { cursor:grabbing; }
+#btn-scan { color:#91d9d0; border-color:rgba(117,218,202,.4); }
+#btn-deck { color:#e0c58b; border-color:rgba(224,197,139,.4); }
+@media (max-width:600px) {
+  .component-status { padding:5px; }
+  .component-status span { font-size:6px; }
+  .component-status b { font-size:7px; }
+}
