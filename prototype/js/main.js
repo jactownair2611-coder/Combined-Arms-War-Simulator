@@ -603,7 +603,7 @@ function addHangarMissionModules(model, vehicle) {
     } else {
       const shell = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.95, 4, 8), mat);
       shell.rotation.x = Math.PI / 2; pod.add(shell);
-      addBox(pod, [0.45, 0.08, 0.3], [0, 0.19, 0], darkMat);
+      addBox(pod, [0.45, 0.08, 0.3], [0, 0.19, 0], material(0x202b34, 0.65, 0.4));
     }
     // Cosmetic display positions only; these are not real mounting instructions.
     const stationX = ((index % 4) - 1.5) * 1.45;
