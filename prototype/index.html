@@ -1,10 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Combined-Arms War Simulator – Prototype</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08111b">
+  <title>Combined-Arms War Simulator</title>
+  <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
   {
     "imports": {
@@ -15,130 +16,175 @@
   </script>
 </head>
 <body>
-  <!-- ========== MAIN MENU ========== -->
-  <div id="main-menu" class="screen active">
-    <div class="menu-bg"></div>
-    <div class="menu-content">
-      <h1 class="title">COMBINED-ARMS<br><span>WAR SIMULATOR</span></h1>
-      <p class="subtitle">High-Fidelity Combat Prototype</p>
-      <button id="btn-play" class="btn primary large">PLAY / DEPLOY</button>
-      <div class="menu-buttons">
-        <button id="btn-missions" class="btn">Mission Select</button>
-        <button id="btn-hangar" class="btn">Hangar / Drydock</button>
-        <button id="btn-options" class="btn">Options</button>
-      </div>
-      <p class="version">Prototype v0.1 • Design Document Complete</p>
-    </div>
-  </div>
+  <header class="top-brand">
+    <div class="brand-mark">CA</div>
+    <div><b>COMBINED-ARMS</b><span>OPERATIONS SIMULATION</span></div>
+    <div class="top-right"><span class="live-dot"></span> SYSTEM READY <i>PROTOTYPE 0.2</i></div>
+  </header>
 
-  <!-- ========== MISSION SELECT ========== -->
-  <div id="mission-select" class="screen">
-    <div class="panel">
-      <h2>Mission Select</h2>
-      <div class="mission-list" id="mission-list">
-        <!-- populated by JS -->
-      </div>
-      <div class="panel-actions">
-        <button id="btn-back-missions" class="btn">Back</button>
-        <button id="btn-deploy-mission" class="btn primary" disabled>Deploy</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========== HANGAR ========== -->
-  <div id="hangar" class="screen">
-    <div class="hangar-layout">
-      <div class="hangar-view">
-        <canvas id="hangar-canvas"></canvas>
-        <div class="hangar-label">F/A-18E Super Hornet • Interactive Inspection</div>
-      </div>
-      <div class="hangar-sidebar">
-        <h2>Loadout</h2>
-        <div class="hardpoints" id="hardpoints">
-          <!-- populated by JS -->
+  <main>
+    <section id="main-menu" class="screen active menu-screen">
+      <div class="menu-grid"></div>
+      <div class="menu-copy">
+        <div class="eyebrow">JOINT OPERATIONS COMMAND • THEATER 07</div>
+        <h1>COMBINED-ARMS<br><span>WAR SIMULATOR</span></h1>
+        <p class="subtitle">AIR • SEA • LAND — ONE CONNECTED THEATER</p>
+        <p class="menu-summary">Deploy into a living operational area. Command the vehicle, coordinate allied units, and shape the campaign through mission outcomes.</p>
+        <button id="btn-play" class="btn primary launch-btn"><span>▶</span> PLAY / DEPLOY</button>
+        <div class="menu-actions">
+          <button id="btn-missions" class="btn">MISSION SELECT</button>
+          <button id="btn-hangar" class="btn">HANGAR / DRYDOCK</button>
+          <button id="btn-campaign" class="btn">WAR CAMPAIGN</button>
+          <button id="btn-editor" class="btn">MISSION EDITOR</button>
+          <button id="btn-options" class="btn">OPTIONS</button>
         </div>
-        <div class="performance">
-          <h3>Performance Impact</h3>
-          <div id="perf-stats">
-            <div>Weight: <span id="stat-weight">--</span> kg</div>
-            <div>Thrust/Weight: <span id="stat-twr">--</span></div>
-            <div>Climb Rate: <span id="stat-climb">--</span> m/s</div>
-            <div>Turn Rate: <span id="stat-turn">--</span> °/s</div>
-            <div>Fuel Burn: <span id="stat-fuel">--</span></div>
-            <div>RCS Impact: <span id="stat-rcs">--</span></div>
+        <div class="menu-foot"><span>SIMULATION BUILD 0.2.0</span><span>LOCAL CAMPAIGN SAVE ENABLED</span><span>THREE.JS WEB PROTOTYPE</span></div>
+      </div>
+      <div class="menu-status">
+        <div><span>THEATER STATUS</span><b>ACTIVE</b></div>
+        <div><span>AVAILABLE BRANCHES</span><b>AIR / SEA / LAND</b></div>
+        <div><span>OPERATIONS</span><b>4 SCENARIOS</b></div>
+      </div>
+    </section>
+
+    <section id="mission-select" class="screen">
+      <div class="page-head"><div><div class="eyebrow">OPERATIONS DESK</div><h2>MISSION SELECT</h2></div><button id="btn-back-missions" class="btn">← MAIN MENU</button></div>
+      <div id="mission-list" class="mission-list"></div>
+      <div class="page-bottom"><span class="muted">Select an operation to review its objectives and deployment conditions.</span><button id="btn-deploy-mission" class="btn primary" disabled>REVIEW BRIEFING →</button></div>
+    </section>
+
+    <section id="briefing" class="screen">
+      <div class="briefing-wrap">
+        <div class="eyebrow" id="brief-theater">THEATER</div>
+        <h2 id="brief-title">MISSION BRIEFING</h2>
+        <div class="brief-columns">
+          <div id="brief-content" class="brief-copy"></div>
+          <aside class="brief-sidebar">
+            <div class="small-label">SELECTED VEHICLE</div>
+            <b id="brief-vehicle">Carrier Multirole Fighter</b>
+            <p class="muted">Change branch and mission modules in Hangar / Drydock before deployment.</p>
+            <div class="small-label">START PROFILE</div>
+            <label class="radio-line"><input type="radio" name="start" value="hot" checked> HOT START — QUICK DEPLOY</label>
+            <label class="radio-line"><input type="radio" name="start" value="cold"> COLD START — SYSTEM CHECK</label>
+            <div class="small-label">THEATER CONDITIONS</div>
+            <p id="brief-weather">Clear • Day</p>
+            <button id="btn-open-hangar-from-brief" class="btn full">OPEN HANGAR</button>
+          </aside>
+        </div>
+        <div class="page-bottom"><button id="btn-back-brief" class="btn">← BACK</button><button id="btn-launch" class="btn primary launch-btn">DEPLOY TO THEATER →</button></div>
+      </div>
+    </section>
+
+    <section id="hangar" class="screen hangar-screen">
+      <div class="page-head"><div><div class="eyebrow">VEHICLE PREPARATION</div><h2>HANGAR / DRYDOCK</h2></div><button id="btn-back-hangar" class="btn">← MAIN MENU</button></div>
+      <div class="hangar-layout">
+        <div class="hangar-view">
+          <canvas id="hangar-canvas"></canvas>
+          <div class="viewer-label"><b id="hangar-vehicle-name">Carrier Multirole Fighter</b><span id="hangar-role">AIR DEFENSE / MULTIROLE</span><small>DRAG TO ORBIT • SCROLL TO ZOOM</small></div>
+          <div class="viewer-crosshair">+</div>
+        </div>
+        <aside class="hangar-side">
+          <div class="small-label">ACTIVE VEHICLE</div>
+          <select id="hangar-vehicle-select" class="vehicle-select">
+            <optgroup label="AIR BRANCH"><option value="multirole">Carrier Multirole Fighter</option><option value="strike">Close-Support Aircraft</option><option value="lift">Utility Helicopter</option></optgroup>
+            <optgroup label="SEA BRANCH"><option value="carrier">Fleet Aircraft Carrier</option><option value="escort">Guided-Missile Escort</option><option value="sub">Attack Submarine</option></optgroup>
+            <optgroup label="GROUND BRANCH"><option value="tank">Main Battle Tank</option><option value="ifv">Infantry Fighting Vehicle</option><option value="mobile">Mobile Defense Vehicle</option></optgroup>
+          </select>
+          <p id="hangar-description" class="vehicle-description"></p>
+          <div class="side-divider"></div>
+          <div class="side-title"><h3>MISSION MODULES</h3><span>WEIGHT / DRAG IMPACT</span></div>
+          <div id="hangar-modules" class="hangar-modules"></div>
+          <div class="stats-panel">
+            <h3>PERFORMANCE ESTIMATE</h3>
+            <div><span>External mass</span><b id="module-weight">0 kg</b></div>
+            <div><span>Estimated speed factor</span><b id="module-speed">—</b></div>
+            <div><span>Endurance factor</span><b id="module-endurance">1.00x</b></div>
+            <div><span>Air power ratio</span><b id="module-ratio">—</b></div>
+            <div><span>Occupied stations</span><b id="module-count">0 / 0</b></div>
           </div>
-        </div>
-        <div class="panel-actions">
-          <button id="btn-back-hangar" class="btn">Back</button>
-          <button id="btn-deploy-hangar" class="btn primary">Deploy with Loadout</button>
-        </div>
+          <div class="hangar-actions"><button id="hangar-reset" class="btn">RESET MODULES</button><button id="btn-deploy-hangar" class="btn primary">BRIEF / DEPLOY →</button></div>
+        </aside>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <!-- ========== BRIEFING ========== -->
-  <div id="briefing" class="screen">
-    <div class="panel briefing-panel">
-      <h2 id="brief-title">Mission Briefing</h2>
-      <div id="brief-content"></div>
-      <div class="start-options">
-        <label><input type="radio" name="start" value="hot" checked> Hot Start (Immediate)</label>
-        <label><input type="radio" name="start" value="cold"> Cold & Dark Startup</label>
+    <section id="campaign" class="screen">
+      <div class="page-head"><div><div class="eyebrow">PERSISTENT THEATER STATE</div><h2>WAR CAMPAIGN</h2></div><button id="btn-back-campaign" class="btn">← MAIN MENU</button></div>
+      <div class="campaign-grid">
+        <div class="campaign-stat"><span>CAMPAIGN CREDITS</span><b id="campaign-credits">1,200</b><small>Operational reserve</small></div>
+        <div class="campaign-stat"><span>CONTROLLED SECTORS</span><b id="campaign-territory">1 / 8</b><small>Territory progress</small></div>
+        <div class="campaign-stat"><span>SUPPLY STOCK</span><b id="campaign-supplies">4</b><small>Abstract logistics reserve</small></div>
+        <div class="campaign-stat"><span>UNIT LOSSES</span><b id="campaign-losses">0</b><small>Recorded campaign losses</small></div>
       </div>
-      <div class="panel-actions">
-        <button id="btn-back-brief" class="btn">Back</button>
-        <button id="btn-launch" class="btn primary large">LAUNCH INTO COMBAT</button>
-      </div>
-    </div>
-  </div>
+      <div class="campaign-history-wrap"><div class="side-title"><h3>OPERATION HISTORY</h3><span>SAVED IN THIS BROWSER</span></div><div id="campaign-history" class="campaign-history"></div></div>
+      <p class="muted note">Campaign data is saved locally in this browser. This prototype records mission outcomes and simplified logistics; it does not yet simulate a server-side persistent world.</p>
+    </section>
 
-  <!-- ========== COMBAT SCENE ========== -->
-  <div id="combat" class="screen">
-    <canvas id="combat-canvas"></canvas>
-
-    <!-- Diegetic-style HUD -->
-    <div id="hud">
-      <div class="hud-top">
-        <div class="hud-box">SPD <span id="hud-spd">0</span></div>
-        <div class="hud-box">ALT <span id="hud-alt">0</span></div>
-        <div class="hud-box">HDG <span id="hud-hdg">000</span></div>
-        <div class="hud-box">G <span id="hud-g">1.0</span></div>
-        <div class="hud-box">FUEL <span id="hud-fuel">100%</span></div>
+    <section id="editor" class="screen">
+      <div class="page-head"><div><div class="eyebrow">SCENARIO WORKSHOP</div><h2>MISSION EDITOR</h2></div><button id="btn-back-editor" class="btn">← MAIN MENU</button></div>
+      <div class="editor-toolbar">
+        <span>PLACE:</span>
+        <button data-editor-tool="friendly" class="btn selected">FRIENDLY UNIT</button>
+        <button data-editor-tool="hostile" class="btn">HOSTILE CONTACT</button>
+        <button data-editor-tool="waypoint" class="btn">WAYPOINT</button>
+        <span class="editor-help">Click the theater map to place markers.</span>
       </div>
-      <div class="hud-center">
-        <div id="velocity-vector"></div>
-        <div id="pitch-ladder"></div>
-      </div>
-      <div class="hud-bottom">
-        <div class="hud-box">WPN <span id="hud-wpn">AIM-120 ×4</span></div>
-        <div class="hud-box">FLR <span id="hud-flares">30</span></div>
-        <div class="hud-box">CHF <span id="hud-chaff">30</span></div>
-        <div class="hud-box" id="hud-status">READY</div>
-      </div>
-      <div id="rwr" class="rwr-circle">
-        <div class="rwr-label">RWR</div>
-      </div>
-      <div id="radio-log"></div>
-    </div>
+      <canvas id="editor-canvas"></canvas>
+      <div class="page-bottom"><span id="editor-status" class="muted">Unsaved custom theater</span><div><button id="btn-editor-clear" class="btn">CLEAR</button><button id="btn-editor-save" class="btn">SAVE SCENARIO</button><button id="btn-editor-deploy" class="btn primary">DEPLOY CUSTOM →</button></div></div>
+    </section>
 
-    <!-- Controls hint -->
-    <div id="controls-hint">
-      WASD / Arrows: Pitch/Roll &nbsp;|&nbsp; Q/E: Yaw &nbsp;|&nbsp; Shift: Afterburner &nbsp;|&nbsp; Space: Fire &nbsp;|&nbsp; C: Countermeasures &nbsp;|&nbsp; M: Tactical Map &nbsp;|&nbsp; Esc: Menu
-    </div>
+    <section id="combat" class="screen combat-screen">
+      <canvas id="combat-canvas"></canvas>
+      <div class="combat-topbar">
+        <div class="combat-logo"><b>CA</b><span>JOINT OPERATIONS</span></div>
+        <div class="combat-mission"><b id="hud-unit">CARRIER MULTIROLE FIGHTER</b><span id="weather-label">CLEAR / DAY</span></div>
+        <div class="combat-indicators"><span class="live-dot"></span><b id="wave-label">WAVE 1</b><button id="btn-weather" class="hud-button">WEATHER / TIME [T]</button></div>
+      </div>
+      <div class="hud-left">
+        <div class="hud-tag">FLIGHT / VEHICLE DATA</div>
+        <div class="hud-read"><span>SPEED</span><b id="hud-speed">000</b><small>KT / RELATIVE</small></div>
+        <div class="hud-read"><span>ALT / DEPTH</span><b id="hud-altitude">000</b><small>FT / RELATIVE</small></div>
+        <div class="hud-read"><span>HEADING</span><b id="hud-heading">000</b><small>DEGREES</small></div>
+        <div class="hud-read"><span>LOAD</span><b id="hud-g">1.0</b><small>GAME SCALE</small></div>
+        <div class="hud-read"><span>HULL / AIRFRAME</span><b id="hud-health">100%</b><small>CONDITION</small></div>
+        <div class="hud-read"><span>FUEL</span><b id="hud-fuel">100%</b><small>REMAINING</small></div>
+      </div>
+      <div class="hud-right">
+        <div class="objective-card"><div class="hud-tag">MISSION PROGRESS</div><b id="hud-score">0 / 5</b><span>CONTACTS / OBJECTIVES</span><div class="progress-track"><i></i></div></div>
+        <div class="objective-card"><div class="hud-tag">COMMAND LINK</div><b id="hud-command">ESCORT</b><span>F1–F4 / COMMAND PANEL</span></div>
+        <div class="objective-card"><div class="hud-tag">UNIT STATUS</div><b id="hud-status">ON STATION</b><span id="hud-depth">DEPTH 0 m</span></div>
+      </div>
+      <div id="event-log" class="event-log"></div>
+      <div id="radio-log" class="radio-log"></div>
+      <div class="combat-bottom">
+        <button id="btn-map" class="hud-button">TACTICAL MAP [M]</button>
+        <button id="btn-commands" class="hud-button">COMMANDS [P]</button>
+        <button id="btn-engage" class="hud-button engage-button">ENGAGE ACTION [F]</button>
+        <div class="switch-unit"><span>SWITCH VEHICLE</span><b>1 AIR</b><b>2 SEA</b><b>3 LAND</b></div>
+        <span class="control-hint">WASD / ARROWS MOVE • SHIFT THROTTLE • Q/E TURN • ESC PAUSE</span>
+      </div>
 
-    <!-- Tactical Map Overlay -->
-    <div id="tactical-map" class="overlay hidden">
-      <h3>Tactical Data Link (Link-16 Style)</h3>
-      <canvas id="map-canvas"></canvas>
-      <button id="btn-close-map" class="btn">Close (M)</button>
-    </div>
+      <div id="tactical-map" class="overlay hidden">
+        <div class="overlay-panel map-panel"><div class="side-title"><h3>THEATER DATA LINK</h3><span>GAME CONTACTS / LIVE</span></div><canvas id="map-canvas"></canvas><button id="btn-close-map" class="btn">CLOSE MAP</button></div>
+      </div>
+      <div id="command-panel" class="overlay hidden">
+        <div class="overlay-panel command-panel"><div class="side-title"><h3>WINGMAN / FLEET COMMANDS</h3><span>SIMPLIFIED COMMAND SET</span></div><div class="command-grid">
+          <button data-command="ESCORT">F1 — ESCORT</button><button data-command="HOLD">F2 — HOLD POSITION</button><button data-command="PATROL">F3 — PATROL</button><button data-command="RETURN">F4 — RETURN TO BASE</button>
+        </div><button id="btn-command-close" class="btn">CLOSE</button></div>
+      </div>
+      <div id="pause-menu" class="overlay hidden">
+        <div class="overlay-panel pause-panel"><div class="eyebrow">SIMULATION PAUSED</div><h2>OPERATIONS HOLD</h2><button id="btn-resume" class="btn primary">RESUME</button><button id="btn-rtb" class="btn">RETURN TO MAIN MENU</button></div>
+      </div>
+      <div id="debrief" class="overlay hidden">
+        <div class="overlay-panel debrief-panel"><div class="eyebrow">AFTER ACTION REPORT</div><h2 id="debrief-title">OPERATION COMPLETE</h2><p id="debrief-result" class="muted"></p><div id="debrief-stats" class="debrief-stats"></div><div class="side-title"><h3>EVENT LOG</h3><span>MISSION RECORD</span></div><div id="debrief-log" class="debrief-log"></div><div class="page-bottom"><button id="btn-open-replay" class="btn">REVIEW REPLAY</button><button id="btn-close-debrief" class="btn primary">RETURN TO COMMAND</button></div></div>
+      </div>
+      <div id="replay-overlay" class="overlay hidden">
+        <div class="overlay-panel replay-panel"><div class="side-title"><h3>MISSION REPLAY TRACK</h3><span>RECORDED PLAYER PATH</span></div><canvas id="replay-canvas"></canvas><div id="replay-time" class="muted">T+0 SEC</div><input id="replay-slider" type="range" min="0" max="100" value="100"><p class="muted">This prototype provides a recorded tactical path and event review, not a full 3D replay viewer.</p><button id="btn-close-replay" class="btn">CLOSE REPLAY</button></div>
+      </div>
+    </section>
+  </main>
 
-    <!-- Pause / Menu -->
-    <div id="pause-menu" class="overlay hidden">
-      <h2>Paused</h2>
-      <button id="btn-resume" class="btn primary">Resume</button>
-      <button id="btn-rtb" class="btn">Return to Main Menu</button>
-    </div>
+  <div id="options-modal" class="overlay hidden">
+    <div class="overlay-panel pause-panel"><div class="eyebrow">SIMULATION SETTINGS</div><h2>OPTIONS</h2><button id="btn-quality" class="btn full">QUALITY: BALANCED</button><button id="btn-audio" class="btn full">AUDIO: ON</button><p class="muted">Performance mode reduces pixel ratio and shadow cost. Visual mode enables higher-cost shadows.</p><button id="btn-close-options" class="btn primary">CLOSE</button></div>
   </div>
 
   <script type="module" src="js/main.js"></script>
