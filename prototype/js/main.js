@@ -1821,6 +1821,8 @@ function onKeyDown(e) {
   if (e.code === 'KeyF' || e.code === 'Space') fireAction();
   if (e.code === 'KeyT') cycleWeather();
   if (e.code === 'KeyN') sonarSearch();
+  if (e.code === 'KeyC') cycleGameTarget();
+  if (e.code === 'KeyX') cycleGameWeapon();
   if (e.code === 'KeyL') beginDeckLaunch();
   if (e.code === 'Digit1') switchBranch('air');
   if (e.code === 'Digit2') switchBranch('sea');
@@ -1852,6 +1854,14 @@ $('btn-weather').addEventListener('click', cycleWeather);
 $('btn-engage').addEventListener('click', fireAction);
 $('btn-scan').addEventListener('click', sonarSearch);
 $('btn-deck').addEventListener('click', beginDeckLaunch);
+$('btn-cycle-target').addEventListener('click', cycleGameTarget);
+$('btn-cycle-weapon').addEventListener('click', cycleGameWeapon);
+function cycleGameWeapon() {
+  const select = $('weapon-select');
+  if (!select || !select.options.length) return;
+  select.selectedIndex = (select.selectedIndex + 1) % select.options.length;
+  select.dispatchEvent(new Event('change'));
+}
 $('btn-close-map').addEventListener('click', () => $('tactical-map').classList.add('hidden'));
 $('btn-command-close').addEventListener('click', () => $('command-panel').classList.add('hidden'));
 $('btn-resume').addEventListener('click', () => $('pause-menu').classList.add('hidden'));
