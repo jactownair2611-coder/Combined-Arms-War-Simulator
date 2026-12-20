@@ -683,7 +683,9 @@ function addEntity(c, vehicle, side, x, y, z, label) {
   const scale = vehicle.kind === 'carrier' ? 0.45 : vehicle.kind === 'ship' ? 0.9 : vehicle.kind === 'sub' ? 0.9 : vehicle.branch === 'ground' ? 0.85 : 1.0;
   mesh.scale.multiplyScalar(scale);
   c.scene.add(mesh);
-  const entity = { mesh, vehicle, side, label: label || vehicle.name, hp: 100, maxHp: 100, speed: vehicle.speed * 0.35, phase: rand(0, 6), disabled: false };
+  const home = mesh.position.clone();
+  const entity = { id: 'unit-' + c.entities.length, mesh, vehicle, side, label: label || vehicle.name, hp: 100, maxHp: 100, speed: vehicle.speed * 0.35, phase: rand(0, 6), disabled: false, home,
+    route: [new THREE.Vector3(x + rand(-55, 55), y, z + rand(-70, 70)), new THREE.Vector3(x + rand(-85, 85), y, z + rand(-110, 110))], routeIndex: 0, command: side === 'friendly' ? 'ESCORT' : 'PATROL' };
   c.entities.push(entity);
   return entity;
 }
@@ -710,17 +712,29 @@ function startCombat() {
   const c = {
     ...world, mission: state.mission, elapsed: 0, waveTimer: 0, wave: 1, score: 0,
     actionCooldown: 0, command: 'ESCORT', weather: state.weather, timeOfDay: state.timeOfDay,
-    health: 100, fuel: 100, depth: 0, throttle: 0.55, heading: 0, pitch: 0, roll: 0,
+    health: 100, fuel: 100, depth: 0, depthVelocity: 0, throttle: 0.55, heading: 0, pitch: 0, roll: 0, verticalSpeed: 0, yawRate: 0,
     speed: state.vehicle.speed * 0.62, altitude: state.vehicle.branch === 'air' ? 55 : 3,
-    entities: [], player: null, animId: 0, clock: new THREE.Clock(), lastSnapshot: 0, recovered: false
+    components: { propulsion: 100, controls: 100, structure: 100, power: 100 }, damageClock: 0, damageSmoke: null,
+    entities: [], player: null, animId: 0, clock: new THREE.Clock(), lastSnapshot: 0, recovered: false,
+    catapultState: 'idle', catapultTimer: 0, arrestorState: 'idle', sonarCooldown: 0, beaconFound: false, rescueComplete: false, sonarRings: [], replayTimer: 0, beaconPosition: null
   };
   state.combat = c;
   const posY = state.vehicle.branch === 'air' ? 55 : state.vehicle.branch === 'sea' ? 2 : 3;
   const playerMesh = createVehicle(state.vehicle.kind, 'friendly');
-  playerMesh.position.set(0, posY, 70);
+  const carrierDeckStart = state.mission.id === 'carrier' && state.vehicle.branch === 'air';
+  playerMesh.position.set(0, carrierDeckStart ? 7.7 : (state.mission.id === 'undersea' ? -2.5 : posY), carrierDeckStart ? -126 : 70);
+  if (carrierDeckStart) { c.speed = 0; c.catapultState = 'ready'; }
   c.scene.add(playerMesh);
   c.player = playerMesh;
-  c.playerEntity = { mesh: playerMesh, vehicle: state.vehicle, side: 'player', hp: 100, label: 'PLAYER' };
+  c.playerEntity = { id: 'player', mesh: playerMesh, vehicle: state.vehicle, side: 'player', hp: 100, label: 'PLAYER' };
+  if (state.mission.id === 'undersea') {
+    c.beaconPosition = new THREE.Vector3(80, -2, -225);
+    const beacon = new THREE.Group();
+    const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.22, 8, 32), new THREE.MeshBasicMaterial({ color: 0x70e5d2 }));
+    beaconRing.rotation.x = Math.PI / 2; beacon.add(beaconRing);
+    const beaconLight = new THREE.PointLight(0x55ddcc, 3, 70); beaconLight.position.y = 4; beacon.add(beaconLight);
+    beacon.position.copy(c.beaconPosition); beacon.visible = false; c.beaconMarker = beacon; c.scene.add(beacon);
+  }
   if (state.vehicle.branch !== 'air') c.camera.position.set(0, 18, 42);
   const support = [
     ['jet', vehicles[0], -65, 60, 25],
@@ -804,115 +818,340 @@ function animateCombat() {
   c.renderer.render(c.scene, c.camera);
 }
 
+function moduleMass(vehicle) {
+  const modulesForVehicle = state.loadout[vehicle.id] || [];
+  return modulesForVehicle.reduce((sum, name) => sum + (modules[name]?.weight || 0), 0);
+}
+
+function updateAirframePhysics(c, dt, pitchInput, rollInput, turnInput) {
+  const vehicle = c.playerEntity.vehicle;
+  const massFactor = 1 + moduleMass(vehicle) / Math.max(vehicle.empty, 1) * 0.45;
+  const controlAuthority = c.components.controls / 100;
+  const propulsion = c.components.propulsion / 100;
+  const throttleForce = (1.7 + c.throttle * 7.2) * propulsion / massFactor;
+  const drag = 0.00010 * c.speed * c.speed + 0.4 + Math.abs(c.roll) * 1.7;
+  c.speed = clamp(c.speed + (throttleForce - drag) * dt, 0, vehicle.speed * 1.25);
+  c.pitch = clamp(c.pitch + pitchInput * dt * 0.62 * controlAuthority - c.pitch * dt * 0.58, -0.72, 0.72);
+  c.roll = clamp(c.roll + rollInput * dt * 1.15 * controlAuthority - c.roll * dt * 0.42, -1.05, 1.05);
+  c.heading += (turnInput * 0.48 + Math.sin(c.roll) * 0.36) * controlAuthority * dt;
+  const relativeSpeed = c.speed / Math.max(vehicle.speed, 1);
+  const liftFraction = clamp((relativeSpeed - 0.13) / 0.62, 0, 1.12);
+  c.stall = relativeSpeed < 0.28;
+  const liftAccel = liftFraction * 10.4 - 9.4 + Math.sin(c.pitch) * c.speed * 0.012;
+  c.verticalSpeed += (liftAccel + pitchInput * 3.5 * controlAuthority) * dt;
+  if (c.stall) c.verticalSpeed -= 3.2 * dt;
+  c.verticalSpeed *= 1 - dt * 0.16;
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
+  c.player.position.addScaledVector(forward, c.speed * dt * 0.15);
+  c.player.position.y = clamp(c.player.position.y + c.verticalSpeed * dt, -8, 1100);
+  c.altitude = c.player.position.y;
+  c.player.rotation.order = 'YXZ';
+  c.player.rotation.set(c.pitch, c.heading, -c.roll);
+  if (c.player.userData.controlSurfaces) c.player.userData.controlSurfaces.forEach(surface => { surface.rotation.x = pitchInput * 0.14; });
+  if (c.player.userData.rotors) c.player.userData.rotors.forEach(r => { r.rotation.y += dt * (c.throttle * 18 + 4); });
+}
+
+function updateSurfaceShipPhysics(c, dt, turnInput) {
+  const vehicle = c.playerEntity.vehicle;
+  const propulsion = c.components.propulsion / 100;
+  const throttleTarget = vehicle.speed * c.throttle * propulsion;
+  c.speed += (throttleTarget - c.speed) * dt * 0.22;
+  c.speed = Math.max(0, c.speed - (0.0018 * c.speed * c.speed + 0.1) * dt);
+  const turnAccel = turnInput * (0.12 + c.speed / Math.max(vehicle.speed, 1) * 0.22) - c.yawRate * 0.75;
+  c.yawRate += turnAccel * dt;
+  c.heading += c.yawRate * dt;
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
+  c.player.position.addScaledVector(forward, c.speed * dt * 0.12);
+  const seaState = state.weather === 'Squall' ? 1.7 : state.weather === 'Overcast' ? 1.15 : 0.65;
+  const wave = c.elapsed * (state.weather === 'Squall' ? 2.1 : 1.1);
+  c.player.position.y = 1.5 + Math.sin(wave + c.player.position.z * 0.025) * 0.42 * seaState;
+  c.player.rotation.set(Math.sin(wave * 0.7) * 0.025 * seaState, c.heading, Math.sin(wave + c.player.position.x * 0.02) * 0.055 * seaState);
+}
+
+function updateSubmarinePhysics(c, dt, turnInput) {
+  const vehicle = c.playerEntity.vehicle;
+  const throttleTarget = vehicle.speed * c.throttle * (c.components.propulsion / 100);
+  c.speed += (throttleTarget - c.speed) * dt * 0.16;
+  c.speed = Math.max(0, c.speed - (0.001 * c.speed * c.speed + 0.035) * dt);
+  c.yawRate += (turnInput * 0.09 - c.yawRate * 0.65) * dt;
+  c.heading += c.yawRate * dt;
+  const diveInput = (state.keys.KeyV ? 1 : 0) - (state.keys.KeyB ? 1 : 0);
+  c.depthVelocity += (diveInput * 4.5 - c.depthVelocity * 0.8 - (c.depth - 25) * 0.012) * dt;
+  c.depth = clamp(c.depth + c.depthVelocity * dt, 0, 180);
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
+  c.player.position.addScaledVector(forward, c.speed * dt * 0.12);
+  c.player.position.y = 1.4 - c.depth * 0.09;
+  c.player.rotation.set(c.depthVelocity * 0.008, c.heading, Math.sin(c.elapsed * 0.5) * 0.018);
+  c.altitude = c.depth;
+}
+
+function updateTrackedPhysics(c, dt, turnInput, pitchInput) {
+  const vehicle = c.playerEntity.vehicle;
+  const target = vehicle.speed * c.throttle * (c.components.propulsion / 100);
+  c.speed += (target - c.speed) * dt * 0.48;
+  c.speed = Math.max(0, c.speed - (0.0022 * c.speed * c.speed + 0.2) * dt);
+  c.yawRate += (turnInput * 0.3 - c.yawRate * 1.5) * dt;
+  c.heading += c.yawRate * dt;
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
+  c.player.position.addScaledVector(forward, c.speed * dt * 0.11);
+  c.player.position.y = 2.0 + Math.sin(c.elapsed * 5) * 0.08;
+  c.player.rotation.set(pitchInput * 0.025, c.heading, -c.yawRate * 0.08);
+  if (c.player.userData.turret) c.player.userData.turret.rotation.y += dt * 0.12;
+}
+
+function beginDeckLaunch() {
+  const c = state.combat;
+  if (!c || c.playerEntity.vehicle.branch !== 'air') {
+    radio('DECK CONTROL', 'Select an aircraft before requesting deck operations.');
+    return;
+  }
+  if (c.catapultState === 'ready' && Math.abs(c.player.position.z - c.carrier.position.z) < 34 && Math.abs(c.player.position.x) < 10) {
+    c.catapultState = 'tension';
+    c.catapultTimer = 0;
+    c.speed = 0;
+    radio('DECK CONTROL', 'Launch shuttle engaged. Game launch sequence armed.');
+    addEvent('Carrier launch sequence started');
+  } else if (c.catapultState === 'airborne') {
+    radio('DECK CONTROL', 'Aircraft clear of the deck. Recovery is available in the marked deck zone.');
+  } else {
+    radio('DECK CONTROL', 'Move to the carrier deck launch marker to use deck operations.');
+  }
+}
+
+function updateCarrierOperations(c, dt) {
+  if (c.catapultState === 'tension') {
+    c.catapultTimer += dt;
+    c.player.position.set(0, 7.7, -126);
+    c.speed = 0;
+    if (c.catapultTimer > 1.0) {
+      c.catapultState = 'run';
+      c.catapultTimer = 0;
+      radio('DECK CONTROL', 'Deck shuttle moving.');
+    }
+  } else if (c.catapultState === 'run') {
+    c.catapultTimer += dt;
+    c.speed = Math.min(c.playerEntity.vehicle.speed * 0.76, c.speed + dt * 105);
+    c.player.position.z -= c.speed * dt * 0.15;
+    c.player.position.y = 7.7;
+    if (c.carrier.userData.deckShuttle) c.carrier.userData.deckShuttle.position.z = c.player.position.z - c.carrier.position.z;
+    if (c.catapultTimer > 2.2 || c.player.position.z < -178) {
+      c.catapultState = 'airborne';
+      c.verticalSpeed = 2.8;
+      c.player.position.y = 8.5;
+      radio('DECK CONTROL', 'Launch complete. Aircraft clear of the deck.');
+      addEvent('Aircraft launched from carrier');
+    }
+  }
+  if (c.catapultState === 'airborne' && c.arrestorState !== 'engaged' && c.playerEntity.vehicle.branch === 'air') {
+    const deckY = c.carrier.position.y + 7.7;
+    const withinDeck = Math.abs(c.player.position.x) < 9 && c.player.position.z > c.carrier.position.z - 29 && c.player.position.z < c.carrier.position.z + 29;
+    const gentleArrival = Math.abs(c.player.position.y - deckY) < 4.5 && c.speed < c.playerEntity.vehicle.speed * 0.72 && c.verticalSpeed < 1.5;
+    if (withinDeck && gentleArrival) {
+      c.arrestorState = 'engaged';
+      c.verticalSpeed = 0;
+      c.player.position.y = deckY;
+      radio('DECK CONTROL', 'Recovery cable captured. Game arrestor system engaged.');
+      addEvent('Carrier recovery cable engaged');
+    }
+  }
+  if (c.arrestorState === 'engaged') {
+    c.speed = Math.max(0, c.speed - dt * 110);
+    c.player.position.y = c.carrier.position.y + 7.7;
+    c.player.position.x += (0 - c.player.position.x) * dt * 1.5;
+    if (c.speed < 2.5 && !c.recovered) {
+      c.recovered = true;
+      c.catapultState = 'recovered';
+      radio('DECK CONTROL', 'Aircraft secured on deck. Recovery complete.');
+      addEvent('Carrier recovery complete');
+    }
+  }
+}
+
+function ensureDamageVisual(c) {
+  if (c.damageSmoke) return;
+  const group = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32 + i * 0.06, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x39434a, transparent: true, opacity: 0.18, roughness: 1 }));
+    puff.position.set(rand(-0.45, 0.45), 0.3 + i * 0.33, 1.6 + rand(-0.3, 0.3));
+    group.add(puff);
+  }
+  group.visible = false;
+  c.player.add(group);
+  c.damageSmoke = group;
+}
+
+function applySystemWear(c, amount, reason) {
+  const keys = Object.keys(c.components).filter(key => c.components[key] > 8);
+  if (!keys.length) return;
+  const key = keys[Math.floor(Math.random() * keys.length)];
+  c.components[key] = Math.max(0, c.components[key] - amount);
+  c.health = (c.components.propulsion + c.components.controls + c.components.structure + c.components.power) / 4;
+  ensureDamageVisual(c);
+  c.damageSmoke.visible = true;
+  addEvent('Environmental stress affected ' + key + ' subsystem');
+  radio('SYSTEM', reason || 'A subsystem condition warning has been recorded.');
+}
+
+function updateDamageSystem(c, dt) {
+  c.damageClock += dt;
+  const rough = state.weather === 'Squall' ? 1 : state.weather === 'Overcast' ? 0.35 : 0;
+  if (rough && c.damageClock > 18 && Math.random() < dt * rough * 0.025) {
+    c.damageClock = 0;
+    applySystemWear(c, rand(5, 11), 'Rough environmental conditions. Review vehicle condition.');
+  }
+  if (c.damageSmoke) {
+    c.damageSmoke.children.forEach((puff, i) => {
+      puff.position.y = 0.3 + i * 0.33 + Math.sin(c.elapsed * 1.7 + i) * 0.12;
+      puff.material.opacity = 0.12 + (Math.sin(c.elapsed + i) + 1) * 0.035;
+    });
+  }
+}
+
+function updateAutonomousUnits(c, dt) {
+  c.entities.forEach((entity, index) => {
+    if (entity.disabled) return;
+    entity.phase += dt * 0.4;
+    let target;
+    if (entity.side === 'friendly' && c.command === 'ESCORT') {
+      const offset = new THREE.Vector3(Math.sin(index * 2.1) * 52, entity.vehicle.branch === 'air' ? 18 : 0, Math.cos(index * 2.1) * 46);
+      target = c.player.position.clone().add(offset);
+    } else if (entity.side === 'friendly' && c.command === 'RETURN') {
+      target = new THREE.Vector3(c.carrier.position.x, entity.vehicle.branch === 'air' ? 24 : 1.5, c.carrier.position.z + 45);
+    } else if (entity.side === 'friendly' && c.command === 'HOLD') {
+      target = entity.home.clone();
+    } else {
+      target = entity.route[entity.routeIndex];
+      if (entity.mesh.position.distanceTo(target) < 24) entity.routeIndex = (entity.routeIndex + 1) % entity.route.length;
+    }
+    const separation = new THREE.Vector3();
+    c.entities.forEach(other => {
+      if (other === entity || other.disabled) return;
+      const delta = entity.mesh.position.clone().sub(other.mesh.position);
+      const d = delta.length();
+      if (d > 0.1 && d < 22) separation.add(delta.normalize().multiplyScalar((22 - d) / 22));
+    });
+    const islandAvoid = new THREE.Vector3(entity.mesh.position.x, 0, entity.mesh.position.z + 260);
+    if (islandAvoid.length() < 285) separation.add(new THREE.Vector3(Math.sign(entity.mesh.position.x || 1), 0, 0).multiplyScalar(1.8));
+    target.add(separation.multiplyScalar(30));
+    const delta = target.sub(entity.mesh.position);
+    const distance = delta.length();
+    if (distance > 0.01) {
+      const desiredSpeed = entity.speed * (entity.side === 'friendly' && c.command === 'HOLD' ? 0.15 : 0.48);
+      entity.mesh.position.addScaledVector(delta.normalize(), Math.min(distance, desiredSpeed * dt));
+      entity.mesh.lookAt(entity.mesh.position.clone().add(delta));
+      if (entity.vehicle.branch === 'air') entity.mesh.rotation.z = Math.sin(entity.phase) * 0.035;
+    }
+    if (entity.mesh.userData.rotors) entity.mesh.userData.rotors.forEach(r => { r.rotation.y += dt * 12; });
+    if (entity.mesh.userData.turret) entity.mesh.userData.turret.rotation.y = Math.sin(entity.phase) * 0.18;
+  });
+}
+
+function sonarSearch() {
+  const c = state.combat;
+  if (!c || c.mission.id !== 'undersea' || c.sonarCooldown > 0) {
+    if (c) radio('SYSTEM', 'No search locator tasking is active.');
+    return;
+  }
+  c.sonarCooldown = 2.5;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 8, 48), new THREE.MeshBasicMaterial({ color: 0x75daca, transparent: true, opacity: 0.72 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.copy(c.player.position);
+  c.scene.add(ring);
+  c.sonarRings.push({ mesh: ring, age: 0 });
+  radio('SEARCH', 'Broadband game locator pulse transmitted.');
+  const distance = c.beaconPosition ? c.player.position.distanceTo(c.beaconPosition) : Infinity;
+  if (!c.beaconFound && distance < 360) {
+    c.beaconFound = true;
+    c.beaconMarker.visible = true;
+    c.score = 1;
+    radio('SEARCH', 'Emergency locator confirmed. Rescue marker added to the theater picture.');
+    addEvent('Emergency beacon located');
+  } else if (c.beaconFound && c.playerEntity.vehicle.id === 'lift' && distance < 105) {
+    c.rescueComplete = true;
+    c.score = 2;
+    radio('RESCUE', 'Crew transfer complete. Search-and-rescue objective secured.');
+    addEvent('Rescue transfer completed');
+    finishMission(true);
+  } else if (c.beaconFound) {
+    radio('SEARCH', 'Beacon location retained. Transfer to the utility helicopter and approach the marker.');
+  } else {
+    radio('SEARCH', 'No locator match in this search sector. Continue the broad-area sweep.');
+  }
+}
+
+function recordReplayFrame(c) {
+  const units = [{ id: 'player', position: c.player.position.toArray(), quaternion: c.player.quaternion.toArray(), visible: true }];
+  c.entities.forEach(entity => units.push({ id: entity.id, position: entity.mesh.position.toArray(), quaternion: entity.mesh.quaternion.toArray(), visible: entity.mesh.visible && !entity.disabled }));
+  state.replay.push({ t: c.elapsed, score: c.score, units });
+  if (state.replay.length > 900) state.replay.shift();
+}
+
 function updateCombat(dt) {
   const c = state.combat;
-  if (!c) return;
+  if (!c || state.completedMission) return;
   const keys = state.keys;
-  const v = c.playerEntity.vehicle;
-  const air = v.branch === 'air';
-  const sea = v.branch === 'sea';
-  const ground = v.branch === 'ground';
+  const vehicle = c.playerEntity.vehicle;
+  const branch = vehicle.branch;
   const pitchInput = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
   const rollInput = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
   const turnInput = (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0);
-  const targetThrottle = keys.ShiftLeft || keys.ShiftRight ? 1 : keys.ControlLeft ? 0.25 : 0.64;
-  c.throttle += (targetThrottle - c.throttle) * dt * 0.7;
-  const baseSpeed = v.speed;
-  const speedGoal = baseSpeed * (0.28 + c.throttle * (air ? 1.2 : 0.7));
-  c.speed += (speedGoal - c.speed) * dt * (air ? 0.7 : 0.35);
-
-  if (air) {
-    c.pitch += pitchInput * dt * 0.8;
-    c.roll += rollInput * dt * 1.1;
-    c.pitch *= 1 - dt * 0.8;
-    c.roll *= 1 - dt * 0.55;
-    c.heading += turnInput * dt * 0.7 + Math.sin(c.roll) * dt * 0.85;
-    c.player.rotation.order = 'YXZ';
-    c.player.rotation.set(c.pitch, c.heading, -c.roll);
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(c.player.quaternion);
-    c.player.position.addScaledVector(forward, c.speed * dt * 0.16);
-    const lift = clamp((c.speed - baseSpeed * 0.26) / Math.max(baseSpeed * 0.65, 1), 0, 1) * 7;
-    c.player.position.y += (Math.sin(c.pitch) * c.speed * 0.12 + (lift - 3.2) * 0.7 + pitchInput * 2.3) * dt;
-    c.player.position.y = clamp(c.player.position.y, 5, 600);
-    c.altitude = c.player.position.y;
-  } else {
-    c.heading += turnInput * dt * (ground ? 0.52 : 0.28);
-    c.player.rotation.y = c.heading;
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(c.player.quaternion);
-    c.player.position.addScaledVector(forward, c.speed * dt * 0.12);
-    if (sea) {
-      c.player.position.y = 1.6 + Math.sin(c.elapsed * 1.6) * 0.32;
-      c.player.rotation.x = Math.sin(c.elapsed * 0.9) * 0.025;
-      c.player.rotation.z = Math.sin(c.elapsed * 0.7) * 0.035;
-      if (v.kind === 'sub') {
-        c.depth += ((keys.KeyV ? 1 : keys.KeyB ? -1 : 0) * 8) * dt;
-        c.depth = clamp(c.depth, -100, 0);
-        c.player.position.y = 1.6 + c.depth * 0.09;
-        $('hud-depth').textContent = Math.abs(Math.round(c.depth)) + ' m';
-      }
-    } else {
-      c.player.position.y = 2.2;
-      c.player.rotation.x = pitchInput * 0.015;
-      c.player.rotation.z = -turnInput * 0.04;
-    }
-    c.altitude = sea ? Math.abs(c.depth) : 0;
-  }
-
-  if (c.player.position.distanceTo(c.carrier.position) < 58 && air && c.player.position.y < 26 && c.speed < baseSpeed * 0.55 && !c.recovered) {
-    c.recovered = true;
-    radio('DECK CONTROL', 'Recovery complete. Aircraft secured.');
-    addEvent('Carrier recovery completed');
-    c.score += 1;
-  }
-
-  c.fuel = Math.max(0, c.fuel - dt * (0.012 + c.throttle * 0.025 + (air ? 0.008 : 0)));
+  const throttleTarget = keys.ShiftLeft || keys.ShiftRight ? 1 : keys.ControlLeft || keys.ControlRight ? 0.22 : 0.58;
+  c.throttle += (throttleTarget - c.throttle) * dt * 0.65;
+  c.sonarCooldown = Math.max(0, c.sonarCooldown - dt);
   c.actionCooldown = Math.max(0, c.actionCooldown - dt);
+
+  const deckSequence = c.catapultState === 'tension' || c.catapultState === 'run';
+  if (branch === 'air' && !deckSequence && !(c.catapultState === 'ready' && c.mission.id === 'carrier' && !c.recovered)) {
+    updateAirframePhysics(c, dt, pitchInput, rollInput, turnInput);
+  } else if (branch === 'sea' && vehicle.kind === 'sub') {
+    updateSubmarinePhysics(c, dt, turnInput);
+  } else if (branch === 'sea') {
+    updateSurfaceShipPhysics(c, dt, turnInput);
+  } else if (branch === 'ground') {
+    updateTrackedPhysics(c, dt, turnInput, pitchInput);
+  }
+
+  updateCarrierOperations(c, dt);
+  updateAutonomousUnits(c, dt);
+  updateDamageSystem(c, dt);
+  c.fuel = Math.max(0, c.fuel - dt * (0.004 + c.throttle * 0.015 + (branch === 'air' ? 0.007 : 0)));
   c.waveTimer += dt;
-  if (c.waveTimer > 22 && c.entities.filter(e => e.side === 'hostile' && !e.disabled).length < 5 && c.wave < 4) {
+  if (c.waveTimer > 28 && c.entities.filter(e => e.side === 'hostile' && !e.disabled).length < 5 && c.wave < 4 && c.mission.id !== 'undersea') {
     c.waveTimer = 0;
     c.wave++;
     const vEnemy = vehicles[c.wave % 2 === 0 ? 0 : 7];
-    addEntity(c, vEnemy, 'hostile', rand(-230, 230), vEnemy.branch === 'air' ? rand(40, 100) : 3, -560, 'CONTACT W' + c.wave);
-    radio('CONTROL', 'Additional contact group detected.');
+    addEntity(c, vEnemy, 'hostile', rand(-230, 230), vEnemy.branch === 'air' ? rand(40, 100) : 3, rand(-560, -430), 'CONTACT W' + c.wave);
+    radio('CONTROL', 'Additional game contact group entered the theater.');
     addEvent('Contact wave ' + c.wave + ' entered the area');
   }
-
-  // AI units follow simple patrol/escort paths, with bounded object counts.
-  c.entities.forEach((entity, i) => {
-    if (entity.disabled) return;
-    entity.phase += dt * 0.5;
-    if (entity.side === 'hostile') {
-      const offset = new THREE.Vector3(Math.sin(entity.phase) * 16, 0, Math.cos(entity.phase * 0.7) * 14);
-      const desired = c.player.position.clone().add(offset);
-      desired.y = entity.vehicle.branch === 'air' ? clamp(c.player.position.y + Math.sin(entity.phase) * 20 + 24, 20, 180) : entity.vehicle.branch === 'sea' ? 2 : 2.4;
-      const dir = desired.sub(entity.mesh.position).normalize();
-      entity.mesh.position.addScaledVector(dir, entity.speed * dt * 0.15);
-      entity.mesh.lookAt(c.player.position.x, entity.mesh.position.y, c.player.position.z);
-    } else {
-      const orbit = new THREE.Vector3(Math.sin(entity.phase + i) * 0.9, 0, Math.cos(entity.phase + i) * 0.9);
-      entity.mesh.position.addScaledVector(orbit, dt * (entity.vehicle.branch === 'air' ? 6 : 2));
-    }
-    if (entity.mesh.userData.rotors) entity.mesh.userData.rotors.forEach(r => { r.rotation.y += dt * 14; });
-    if (entity.mesh.userData.turret) entity.mesh.userData.turret.rotation.y = Math.sin(entity.phase) * 0.3;
+  c.sonarRings.forEach(pulse => {
+    pulse.age += dt;
+    pulse.mesh.scale.setScalar(1 + pulse.age * 15);
+    pulse.mesh.material.opacity = Math.max(0, 0.72 - pulse.age * 0.38);
+  });
+  c.sonarRings = c.sonarRings.filter(pulse => {
+    if (pulse.age > 1.8) { c.scene.remove(pulse.mesh); pulse.mesh.geometry.dispose(); pulse.mesh.material.dispose(); return false; }
+    return true;
   });
 
-  // Camera chase with a softer follow response.
+  const air = branch === 'air';
+  const sea = branch === 'sea';
   const offset = air ? new THREE.Vector3(0, 8, 26) : sea ? new THREE.Vector3(0, 16, 38) : new THREE.Vector3(0, 8, 21);
   offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
-  const desiredCamera = c.player.position.clone().add(offset);
-  c.camera.position.lerp(desiredCamera, 1 - Math.pow(0.002, dt));
+  c.camera.position.lerp(c.player.position.clone().add(offset), 1 - Math.pow(0.002, dt));
   c.camera.lookAt(c.player.position.clone().add(new THREE.Vector3(0, air ? 3 : 2, -18)));
-
   c.ocean.position.x = c.player.position.x;
   c.ocean.position.z = c.player.position.z;
   updateHud();
-  if (Math.floor(c.elapsed) > c.lastSnapshot) {
-    c.lastSnapshot = Math.floor(c.elapsed);
-    state.replay.push({ t: c.elapsed, x: c.player.position.x, y: c.player.position.y, z: c.player.position.z, heading: c.heading, score: c.score });
-    if (state.replay.length > 600) state.replay.shift();
+
+  c.replayTimer += dt;
+  if (c.replayTimer >= 0.2) {
+    c.replayTimer = 0;
+    recordReplayFrame(c);
   }
-  if (c.health <= 0 && !state.completedMission) finishMission(false);
-  if (c.score >= c.mission.required && !state.completedMission) finishMission(true);
+  if (c.health <= 0) finishMission(false);
+  if (c.score >= c.mission.required) finishMission(true);
 }
 
 function updateHud() {
@@ -925,6 +1164,8 @@ function updateHud() {
   $('hud-heading').textContent = String(Math.round(heading)).padStart(3, '0');
   $('hud-g').textContent = (1 + Math.abs(c.pitch) * 1.4 + Math.abs(c.roll) * 1.1).toFixed(1);
   $('hud-health').textContent = Math.round(c.health) + '%';
+  const componentBox = $('component-status');
+  if (componentBox) componentBox.innerHTML = Object.entries(c.components).map(([name, value]) => '<div><span>' + name.toUpperCase() + '</span><b>' + Math.round(value) + '%</b><i><em style="width:' + value + '%"></em></i></div>').join('');
   $('hud-fuel').textContent = Math.round(c.fuel) + '%';
   $('hud-score').parentElement.querySelector('.progress-track i').style.width = (clamp(c.score / c.mission.required, 0, 1) * 100) + '%';
   $('hud-score').textContent = c.score + ' / ' + c.mission.required;
