@@ -94,6 +94,8 @@
           <div class="side-divider"></div>
           <div class="side-title"><h3>MISSION MODULES</h3><span>WEIGHT / DRAG IMPACT</span></div>
           <div id="hangar-modules" class="hangar-modules"></div>
+          <div id="hangar-weapon-guide" class="weapon-guide"></div>
+          <div class="weapon-specs"><div class="small-label">FICTIONAL GAME STORE SPECS</div><div id="hangar-weapon-specs"><p class="muted">Select a fictional store to inspect its invented game values.</p></div><p class="muted">All ranges are game units (G.U.); impact values, cooldowns and ammunition counts are invented for gameplay.</p></div>
           <div class="stats-panel">
             <h3>PERFORMANCE ESTIMATE</h3>
             <div><span>External mass</span><b id="module-weight">0 kg</b></div>
@@ -162,6 +164,10 @@
         <button id="btn-engage" class="hud-button engage-button">ENGAGE ACTION [F]</button>
         <button id="btn-scan" class="hud-button">SEARCH PING [N]</button>
         <button id="btn-deck" class="hud-button">DECK OPS [L]</button>
+        <label class="weapon-picker"><span>GAME STORE</span><select id="weapon-select" aria-label="Select fictional game store"></select></label>
+        <button id="btn-cycle-target" class="hud-button">CYCLE CONTACT [C]</button>
+        <button id="btn-cycle-weapon" class="hud-button">NEXT STORE [X]</button>
+        <div class="weapon-readout"><b id="weapon-status">NO STORE</b><span id="target-status">CONTACT: AUTO SELECT</span></div>
         <div class="switch-unit"><span>SWITCH VEHICLE</span><b>1 AIR</b><b>2 SEA</b><b>3 LAND</b></div>
         <span class="control-hint">WASD / ARROWS MOVE • SHIFT THROTTLE • Q/E TURN • ESC PAUSE</span>
       </div>
