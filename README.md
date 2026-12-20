@@ -24,7 +24,7 @@ Then open `http://localhost:8000`.
 - **Carrier deck challenge:** Visible deck rails, shuttle and arrestor-cable fittings; a timed shuttle run with player acceleration; a game-scale recovery corridor and cable-capture deceleration.
 - **Fictional store and fitting system:** Branch-compatible game sockets with per-vehicle station selection, 3D attachment previews, and invented payload entries: Prism Dart, Comet Capsule, Arc Repeater, Nova Fan, Bastion Turret, Aegis Projector, Tidal Pulse, and Echo Beacon. Support attachments include rescue winch, cargo sling, survey pod, sensor module, decoy canister, training store, fuel module, and utility pod.
 - **Invented game specifications:** Each fictional store has abstract impact points, game-unit range, game-unit-per-second travel speed, ammunition count, cooldown, mass, and (where applicable) area-effect radius. Values are made up for balancing and do not correspond to real equipment.
-- **Arcade firing and targeting:** Select an equipped store in the combat HUD, cycle contacts with C, and activate with F / Space. The game selects the nearest eligible contact inside its invented range and forward play area; some stores instead activate temporary support effects. Colorful game projectiles, simple contact damage, burst effects, and limited ammunition are included.
+- **Arcade firing and targeting:** Select an equipped store in the combat HUD, cycle contacts with Y, and activate with F / Space. The game selects the nearest eligible contact inside its invented range and forward play area; some stores instead activate temporary support effects. Colorful game projectiles, simple contact damage, burst effects, and limited ammunition are included.
 - **Fictional fitting instructions:** Pick one item per numbered socket from the vehicle branch's allowed list, inspect the hangar preview, deploy, select the store, cycle a game contact, and activate it. Socket layouts and compatibility are invented game rules, not real-world mounting guidance.
 - **Generic component condition:** Propulsion, controls, structure, and power status readouts. Rough environmental conditions can trigger condition degradation, speed/control effects, and a smoke visual.
 - **Autonomous unit navigation:** Waypoint loops, formation-following, hold, return, local separation, and basic terrain avoidance.
@@ -49,7 +49,7 @@ Then open `http://localhost:8000`.
 | N | Abstract locator search pulse (rescue mission) |
 | L | Carrier deck launch sequence |
 | F or Space | Activate selected fictional game store |
-| C | Cycle eligible game contacts |
+| Y | Cycle eligible game contacts |
 | X | Cycle equipped game stores |
 | 1 / 2 / 3 | Switch to air / sea / ground vehicle |
 | M | Tactical map |
