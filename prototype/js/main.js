@@ -71,8 +71,11 @@ const modules = {
   'Clean': { weight: 0, drag: 0, label: 'No external module' },
   'Fuel module': { weight: 480, drag: 0.08, label: 'Extended endurance' },
   'Sensor module': { weight: 220, drag: 0.12, label: 'Additional observation equipment' },
-  'Support stores': { weight: 360, drag: 0.15, label: 'Abstract mission payload' },
-  'Training mass': { weight: 180, drag: 0.04, label: 'Inert training mass' },
+  'Rescue winch': { weight: 190, drag: 0.08, label: 'Rescue hoist and cable assembly' },
+  'Survey pod': { weight: 240, drag: 0.10, label: 'Fictional mapping and survey equipment' },
+  'Decoy canister': { weight: 130, drag: 0.05, label: 'Fictional defensive visual-effect module' },
+  'Training store': { weight: 160, drag: 0.04, label: 'Inert nonfunctional training shape' },
+  'Cargo sling': { weight: 210, drag: 0.09, label: 'Utility cargo attachment' },
   'Utility pod': { weight: 140, drag: 0.06, label: 'Utility equipment' }
 };
 
@@ -434,6 +437,101 @@ function createVehicle(kind, side = 'friendly') {
     group.userData.turret = turret;
     group.userData.kind = kind;
   }
+  // Vehicle-specific silhouette and service-detail pass. These are original,
+  // illustrative game assets rather than replicas of real technical drawings.
+  const detailMat = material(0x27343c, 0.48, 0.62);
+  const panelMat = material(friendly ? 0x8798a2 : 0x9a8067, 0.32, 0.7);
+  if (kind === 'jet') {
+    // Twin-tail carrier fighter: canted fins, separate stabilators and intake lips.
+    for (const x of [-0.82, 0.82]) {
+      const fin = addBox(group, [0.12, 1.18, 1.42], [x, 0.72, 2.48], bodyMat, [0.12, 0, x < 0 ? -0.12 : 0.12]);
+      fin.rotation.z = x < 0 ? -0.17 : 0.17;
+      addBox(group, [0.16, 0.16, 0.38], [x * 1.08, 0.28, 2.0], darkMat);
+      const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.27, 0.12, 16), detailMat);
+      intake.rotation.x = Math.PI / 2; intake.position.set(x * 0.62, -0.08, 1.25); group.add(intake);
+    }
+    for (const x of [-1, 1]) {
+      const stabilator = addBox(group, [2.2, 0.1, 0.72], [x * 1.25, 0.12, 2.7], panelMat, [0, 0, x * -0.12]);
+      stabilator.userData.surface = true;
+    }
+    addBox(group, [0.18, 0.08, 0.55], [0, 0.22, -2.2], detailMat);
+  } else if (kind === 'attack') {
+    // Close-support aircraft: broad straight wing, twin booms and high tailplane.
+    for (const x of [-1, 1]) {
+      addBox(group, [0.22, 0.2, 4.6], [x * 1.75, -0.05, 0.65], bodyMat);
+      addBox(group, [0.2, 1.05, 0.24], [x * 1.75, 0.48, 2.5], bodyMat);
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.35, 14), detailMat);
+      exhaust.rotation.x = Math.PI / 2; exhaust.position.set(x * 1.75, 0.02, 3.05); group.add(exhaust);
+    }
+    addBox(group, [4.8, 0.12, 0.72], [0, 0.45, 2.7], panelMat);
+    for (const x of [-2.8, 2.8]) addBox(group, [0.22, 0.18, 1.2], [x, -0.03, 1.2], darkMat);
+  } else if (kind === 'helo') {
+    // Utility helicopter cabin, sliding-door frames, tail boom and landing skids.
+    addBox(group, [1.55, 1.35, 2.7], [0, -0.02, 1.15], bodyMat);
+    for (const x of [-0.79, 0.79]) {
+      addBox(group, [0.035, 0.78, 1.55], [x, 0.15, 1.1], glassMat);
+      addBox(group, [0.12, 0.08, 2.7], [x * 1.04, -0.72, 1.1], detailMat);
+      addBox(group, [0.12, 0.08, 2.7], [x * 1.04, -0.72, 1.1], detailMat);
+      addBox(group, [0.12, 0.12, 5.2], [x * 1.28, -0.95, 0.1], darkMat);
+    }
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 3.8, 12), bodyMat);
+    boom.rotation.x = -Math.PI / 2; boom.position.set(0, 0.08, 3.85); group.add(boom);
+    addBox(group, [1.65, 0.1, 0.72], [0, 0.3, 5.25], bodyMat);
+    addBox(group, [0.12, 0.65, 0.75], [0, 0.55, 5.15], accentMat);
+  } else if (kind === 'ship') {
+    // Escort vessel: raised forecastle, stepped bridge, funnel and deck details.
+    addBox(group, [7.8, 0.55, 10.5], [0, 1.25, -7.2], panelMat);
+    addBox(group, [3.6, 2.0, 3.8], [0, 3.35, 3.6], bodyMat);
+    addBox(group, [2.6, 1.25, 2.5], [0, 4.85, 3.9], panelMat);
+    addBox(group, [1.5, 2.1, 1.6], [-1.5, 4.1, -1.5], detailMat);
+    for (const x of [-3.2, 3.2]) {
+      addBox(group, [0.55, 0.18, 6.2], [x, 1.95, -5], darkMat);
+      for (let i = 0; i < 5; i++) addBox(group, [0.16, 0.16, 0.16], [x, 2.2 + i * 0.22, -4.2 + i * 0.8], accentMat);
+    }
+    for (let i = 0; i < 4; i++) addBox(group, [0.12, 0.12, 0.12], [-0.9 + i * 0.6, 6.0, 3.9], glassMat);
+  } else if (kind === 'sub') {
+    // Submarine: tapered bow/stern fairings, sail windows and diving-plane tips.
+    const bow = new THREE.Mesh(new THREE.SphereGeometry(1.18, 16, 12), bodyMat);
+    bow.scale.set(1, 1, 1.9); bow.position.z = -9.3; group.add(bow);
+    const stern = new THREE.Mesh(new THREE.ConeGeometry(1.05, 2.6, 16), bodyMat);
+    stern.rotation.x = Math.PI / 2; stern.position.z = 10.5; group.add(stern);
+    addBox(group, [0.16, 0.16, 2.8], [0, 2.35, -1], panelMat);
+    for (const x of [-0.55, 0.55]) {
+      const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.2, 8), detailMat);
+      scope.position.set(x, 2.75, -1.2); group.add(scope);
+      addBox(group, [0.12, 0.1, 2.4], [x * 2.8, 0.1, 7.8], panelMat);
+    }
+    for (const x of [-1, 1]) addBox(group, [2.6, 0.12, 0.3], [x * 1.4, -0.1, -8.5], darkMat);
+  } else if (kind === 'tank') {
+    // Heavy tracked silhouette: angled glacis, layered skirts and commander hatch.
+    addBox(group, [4.0, 0.35, 2.0], [0, 0.98, -2.35], panelMat, [-0.18, 0, 0]);
+    for (const x of [-1, 1]) {
+      addBox(group, [0.18, 0.8, 5.7], [x * 2.28, 0.05, 0.1], panelMat);
+      for (let i = 0; i < 8; i++) {
+        const bolt = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), darkMat);
+        bolt.position.set(x * 2.39, 0.35, -2.3 + i * 0.66); group.add(bolt);
+      }
+    }
+    const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 16), darkMat);
+    hatch.position.set(0.65, 1.92, 0.45); group.add(hatch);
+    addBox(group, [0.18, 0.2, 0.55], [0, 1.8, -1.7], detailMat);
+  } else if (kind === 'ifv') {
+    // Infantry carrier: raised troop compartment, rear access door and vision blocks.
+    addBox(group, [3.4, 0.9, 3.4], [0, 1.25, 1.1], panelMat);
+    addBox(group, [2.3, 1.3, 0.12], [0, 1.15, 3.28], detailMat);
+    for (const x of [-1.35, -0.45, 0.45, 1.35]) addBox(group, [0.32, 0.12, 0.12], [x, 1.78, -1.0], glassMat);
+    for (const x of [-1, 1]) addBox(group, [0.16, 0.55, 4.7], [x * 2.0, 0.35, 0.5], bodyMat);
+  } else if (kind === 'mobile') {
+    // Mobile support chassis: cab, equipment shelter and nonfunctional antenna array.
+    addBox(group, [2.7, 2.0, 2.4], [0, 1.4, -1.5], glassMat);
+    addBox(group, [3.2, 1.6, 3.5], [0, 1.45, 1.55], panelMat);
+    addBox(group, [0.14, 3.1, 0.14], [0, 3.7, 1.5], detailMat);
+    for (const x of [-0.8, 0, 0.8]) {
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 1.4, 8), darkMat);
+      antenna.position.set(x, 3.8, 1.5); group.add(antenna);
+    }
+    addBox(group, [2.4, 0.12, 1.4], [0, 2.55, 1.55], bodyMat);
+  }
   group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return group;
 }
@@ -482,6 +580,38 @@ function initHangar() {
   animateHangar();
 }
 
+function addHangarMissionModules(model, vehicle) {
+  const values = state.loadout[vehicle.id] || [];
+  const colors = { 'Fuel module': 0x526f7e, 'Sensor module': 0x4d8296, 'Rescue winch': 0xb7a77b, 'Survey pod': 0x6f9a9c, 'Decoy canister': 0x9a8a70, 'Training store': 0x9da5a8, 'Cargo sling': 0x8b785d, 'Utility pod': 0x718b8d };
+  values.forEach((name, index) => {
+    if (!name || name === 'Clean') return;
+    const pod = new THREE.Group();
+    const mat = material(colors[name] || 0x72818a, 0.45, 0.55);
+    if (name === 'Rescue winch' || name === 'Cargo sling') {
+      addBox(pod, [0.32, 0.28, 0.55], [0, 0, 0], mat);
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 8), material(0x20282e, 0.2, 0.8));
+      cable.position.y = -0.65; pod.add(cable);
+      if (name === 'Rescue winch') {
+        const hook = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 12), mat);
+        hook.position.y = -1.25; pod.add(hook);
+      }
+    } else if (name === 'Sensor module' || name === 'Survey pod') {
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.45, 12), mat);
+      shell.rotation.x = Math.PI / 2; pod.add(shell);
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), material(0x5bb4c8, 0.25, 0.15));
+      lens.position.z = -0.72; pod.add(lens);
+    } else {
+      const shell = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.95, 4, 8), mat);
+      shell.rotation.x = Math.PI / 2; pod.add(shell);
+      addBox(pod, [0.45, 0.08, 0.3], [0, 0.19, 0], darkMat);
+    }
+    // Cosmetic display positions only; these are not real mounting instructions.
+    const stationX = ((index % 4) - 1.5) * 1.45;
+    pod.position.set(stationX, vehicle.kind === 'helo' ? -0.9 : -0.36, vehicle.kind === 'helo' ? 0.5 : 0.9);
+    model.add(pod);
+  });
+}
+
 function updateHangar() {
   if (!hangarScene) return;
   state.vehicle = vehicleById(state.selectedVehicle);
@@ -494,6 +624,7 @@ function updateHangar() {
     hangarModel.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   }
   hangarModel = createVehicle(state.vehicle.kind, 'friendly');
+  addHangarMissionModules(hangarModel, state.vehicle);
   hangarScene.add(hangarModel);
   const camDistance = state.vehicle.kind === 'carrier' ? 58 : state.vehicle.kind === 'ship' || state.vehicle.kind === 'sub' ? 34 : state.vehicle.branch === 'ground' ? 17 : 13;
   hangarCamera.position.set(camDistance * 0.7, camDistance * 0.42, camDistance * 0.85);
