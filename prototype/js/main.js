@@ -246,6 +246,8 @@ function renderBriefing() {
   $('brief-theater').textContent = m.theater;
   $('brief-vehicle').textContent = state.vehicle.name;
   $('brief-weather').textContent = state.weather + ' • ' + state.timeOfDay;
+  $('brief-vehicle').textContent = state.vehicle.name;
+  $('brief-weather').textContent = state.weather + ' • ' + state.timeOfDay;
   $('brief-content').innerHTML =
     '<p>' + m.description + '</p><h3>MISSION TASKING</h3><ul>' +
     m.objectives.map(o => '<li>' + o + '</li>').join('') +
@@ -747,8 +749,8 @@ function startCombat() {
     const clone = { ...v, kind: s[0] };
     addEntity(c, clone, 'friendly', s[2], s[3], s[4], 'ALLY ' + (i + 1));
   });
-  const hostileKinds = ['jet', 'jet', 'ship', 'tank', 'helo', 'ifv'];
-  for (let i = 0; i < 5; i++) {
+  const hostileKinds = state.mission.id === 'undersea' ? [] : ['jet', 'jet', 'ship', 'tank', 'helo', 'ifv'];
+  for (let i = 0; i < (state.mission.id === 'undersea' ? 0 : 5); i++) {
     const kind = hostileKinds[i % hostileKinds.length];
     const v = vehicles.find(v => v.kind === kind) || (kind === 'ifv' ? vehicles[7] : vehicles[0]);
     const y = kind === 'jet' || kind === 'helo' ? rand(30, 90) : kind === 'ship' ? 1 : 3;
@@ -962,7 +964,7 @@ function updateCarrierOperations(c, dt) {
     }
   }
   if (c.catapultState === 'airborne' && c.arrestorState !== 'engaged' && c.playerEntity.vehicle.branch === 'air') {
-    const deckY = c.carrier.position.y + 7.7;
+    const deckY = c.carrier.position.y + 3.7;
     const withinDeck = Math.abs(c.player.position.x) < 9 && c.player.position.z > c.carrier.position.z - 29 && c.player.position.z < c.carrier.position.z + 29;
     const gentleArrival = Math.abs(c.player.position.y - deckY) < 4.5 && c.speed < c.playerEntity.vehicle.speed * 0.72 && c.verticalSpeed < 1.5;
     if (withinDeck && gentleArrival) {
@@ -975,7 +977,7 @@ function updateCarrierOperations(c, dt) {
   }
   if (c.arrestorState === 'engaged') {
     c.speed = Math.max(0, c.speed - dt * 110);
-    c.player.position.y = c.carrier.position.y + 7.7;
+    c.player.position.y = c.carrier.position.y + 3.7;
     c.player.position.x += (0 - c.player.position.x) * dt * 1.5;
     if (c.speed < 2.5 && !c.recovered) {
       c.recovered = true;
@@ -1040,7 +1042,7 @@ function updateAutonomousUnits(c, dt) {
     } else if (entity.side === 'friendly' && c.command === 'HOLD') {
       target = entity.home.clone();
     } else {
-      target = entity.route[entity.routeIndex];
+      target = entity.route[entity.routeIndex].clone();
       if (entity.mesh.position.distanceTo(target) < 24) entity.routeIndex = (entity.routeIndex + 1) % entity.route.length;
     }
     const separation = new THREE.Vector3();
@@ -1226,8 +1228,9 @@ function fireAction() {
 
 function setCommand(command) {
   if (!state.combat) return;
-  state.combat.command = command;
-  state.combat.entities.filter(e => e.side === 'friendly').forEach(e => { e.command = command; });
+  const normalized = command.startsWith('RETURN') ? 'RETURN' : command.startsWith('HOLD') ? 'HOLD' : command;
+  state.combat.command = normalized;
+  state.combat.entities.filter(e => e.side === 'friendly').forEach(e => { e.command = normalized; });
   $('hud-command').textContent = command;
   $('command-panel').classList.add('hidden');
   radio('WINGMAN', 'Command acknowledged: ' + command + '.');
