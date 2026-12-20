@@ -152,13 +152,13 @@ input[type=radio] { accent-color:var(--cyan); }
 .objective-card > span { font-size:8px; }
 .progress-track { height:3px; background:#1e3949; margin-top:10px; }
 .progress-track i { display:block; width:26%; height:100%; background:var(--cyan); }
-.event-log { position:absolute; left:14px; bottom:84px; width:300px; display:flex; flex-direction:column; gap:3px; color:#a7c1d0; font:9px 'IBM Plex Mono',monospace; text-shadow:0 1px 4px #000; pointer-events:none; }
+.event-log { position:absolute; left:14px; bottom:112px; width:300px; display:flex; flex-direction:column; gap:3px; color:#a7c1d0; font:9px 'IBM Plex Mono',monospace; text-shadow:0 1px 4px #000; pointer-events:none; }
 .event-log div { padding:4px 7px; background:rgba(5,17,26,.48); }
 .event-log span { color:var(--gold); margin-right:5px; }
-.radio-log { position:absolute; right:15px; bottom:84px; width:280px; display:grid; gap:4px; color:#c0d8e4; font:9px 'IBM Plex Mono',monospace; text-align:right; text-shadow:0 1px 4px #000; pointer-events:none; }
+.radio-log { position:absolute; right:15px; bottom:112px; width:280px; display:grid; gap:4px; color:#c0d8e4; font:9px 'IBM Plex Mono',monospace; text-align:right; text-shadow:0 1px 4px #000; pointer-events:none; }
 .radio-log div { padding:4px 7px; background:rgba(5,17,26,.45); }
 .radio-log b { color:var(--cyan); }
-.combat-bottom { position:absolute; bottom:0; left:0; right:0; min-height:61px; display:flex; align-items:center; gap:7px; padding:8px 14px; background:linear-gradient(0deg,rgba(3,11,18,.96),rgba(3,11,18,.65)); border-top:1px solid rgba(103,197,232,.15); }
+.combat-bottom { position:absolute; bottom:0; left:0; right:0; min-height:78px; display:flex; flex-wrap:wrap; align-items:center; align-content:center; gap:7px; row-gap:6px; padding:8px 14px; background:linear-gradient(0deg,rgba(3,11,18,.96),rgba(3,11,18,.65)); border-top:1px solid rgba(103,197,232,.15); }
 .engage-button { color:#f2c7a2; border-color:rgba(230,125,114,.5); }
 .switch-unit { display:flex; align-items:center; gap:7px; margin-left:8px; color:#7294a7; font:8px 'IBM Plex Mono',monospace; }
 .switch-unit b { color:#b8d5e2; font-weight:500; }
@@ -228,7 +228,7 @@ input[type=radio] { accent-color:var(--cyan); }
   .combat-bottom { gap:4px; padding:5px; }
   .hud-button { font-size:7px; padding:8px 6px; }
   .switch-unit { font-size:7px; gap:4px; margin-left:0; }
-  .event-log { left:5px; bottom:93px; width:165px; font-size:7px; }
+  .event-log { left:5px; bottom:150px; width:165px; font-size:7px; }
   .command-grid { grid-template-columns:1fr; }
 }
 
