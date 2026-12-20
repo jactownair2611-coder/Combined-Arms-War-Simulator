@@ -252,3 +252,29 @@ input[type=radio] { accent-color:var(--cyan); }
   .component-status span { font-size:6px; }
   .component-status b { font-size:7px; }
 }
+
+
+/* Fictional game-store fitting and combat controls */
+.weapon-guide,.weapon-specs { margin-top:12px; padding:11px; border:1px solid var(--line-soft); background:rgba(103,197,232,.045); }
+.weapon-guide b,.weapon-specs .small-label { color:var(--cyan); font:600 9px 'IBM Plex Mono',monospace; letter-spacing:.1em; }
+.weapon-guide p,.weapon-specs > p { color:#7895a6; font:9px/1.55 'IBM Plex Mono',monospace; margin:8px 0 0; }
+.weapon-spec-row { display:grid; gap:3px; padding:8px 0; border-bottom:1px solid var(--line-soft); }
+.weapon-spec-row:last-child { border-bottom:0; }
+.weapon-spec-row b { color:#d9edf6; font:600 11px 'IBM Plex Mono',monospace; }
+.weapon-spec-row span { color:#92c5d8; font:8px 'IBM Plex Mono',monospace; }
+.weapon-spec-row small { color:#6f8999; font:8px 'IBM Plex Mono',monospace; }
+.weapon-picker { display:flex; align-items:center; gap:5px; padding:4px 6px; border:1px solid rgba(103,197,232,.28); background:rgba(6,19,29,.78); }
+.weapon-picker span { color:#8fb3c5; font:8px 'IBM Plex Mono',monospace; }
+.weapon-picker select { max-width:145px; border:0; outline:0; background:#0b1a27; color:#d8eaf2; padding:5px; font:8px 'IBM Plex Mono',monospace; }
+.weapon-readout { display:grid; gap:2px; min-width:128px; color:#c3e3ed; font:8px 'IBM Plex Mono',monospace; }
+.weapon-readout span { color:#789bad; }
+@media (max-width:900px) {
+  .weapon-readout { min-width:0; }
+  .weapon-picker select { max-width:110px; }
+}
+@media (max-width:600px) {
+  .weapon-guide p,.weapon-specs > p { font-size:8px; }
+  .weapon-picker { flex:1 1 100%; justify-content:space-between; }
+  .weapon-picker select { max-width:65%; flex:1; }
+  .weapon-readout { flex:1 1 100%; }
+}
