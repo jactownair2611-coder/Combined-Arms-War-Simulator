@@ -232,6 +232,8 @@ function renderBriefing() {
   const m = state.mission;
   $('brief-title').textContent = m.title;
   $('brief-theater').textContent = m.theater;
+  $('brief-vehicle').textContent = state.vehicle.name;
+  $('brief-weather').textContent = state.weather + ' • ' + state.timeOfDay;
   $('brief-content').innerHTML =
     '<p>' + m.description + '</p><h3>MISSION TASKING</h3><ul>' +
     m.objectives.map(o => '<li>' + o + '</li>').join('') +
@@ -239,6 +241,7 @@ function renderBriefing() {
     '<p class="muted">Conditions: ' + state.weather + ' • ' + state.timeOfDay + ' • Start profile: ' + (document.querySelector('input[name="start"]:checked')?.value || 'hot').toUpperCase() + '</p>';
 }
 $('btn-back-brief').addEventListener('click', () => showScreen('mission-select'));
+$('btn-open-hangar-from-brief').addEventListener('click', () => showScreen('hangar'));
 $('btn-launch').addEventListener('click', () => showScreen('combat'));
 
 /* ---------------- Procedural vehicle models ---------------- */
@@ -650,7 +653,7 @@ function startCombat() {
     actionCooldown: 0, command: 'ESCORT', weather: state.weather, timeOfDay: state.timeOfDay,
     health: 100, fuel: 100, depth: 0, throttle: 0.55, heading: 0, pitch: 0, roll: 0,
     speed: state.vehicle.speed * 0.62, altitude: state.vehicle.branch === 'air' ? 55 : 3,
-    entities: [], player: null, animId: 0, lastSnapshot: 0, recovered: false
+    entities: [], player: null, animId: 0, clock: new THREE.Clock(), lastSnapshot: 0, recovered: false
   };
   state.combat = c;
   const posY = state.vehicle.branch === 'air' ? 55 : state.vehicle.branch === 'sea' ? 2 : 3;
@@ -679,6 +682,12 @@ function startCombat() {
     addEntity(c, v, 'hostile', rand(-220, 220), y, rand(-520, -270), 'CONTACT ' + (i + 1));
   }
   applyEnvironment();
+  const coldStart = document.querySelector('input[name="start"]:checked')?.value === 'cold';
+  if (coldStart) {
+    radio('SYSTEM', 'Cold-start checklist initiated.');
+    setTimeout(() => { if (state.combat && state.screen === 'combat') radio('SYSTEM', 'Power and flight-control checks complete.'); }, 700);
+    setTimeout(() => { if (state.combat && state.screen === 'combat') radio('SYSTEM', 'Engine and navigation checks complete.'); }, 1400);
+  }
   radio('CONTROL', 'Operations area established. Friendly data link active.');
   radio('WINGMAN', 'Formation joined. Awaiting your command.');
   addEvent('Mission deployed: ' + c.mission.title);
@@ -726,9 +735,9 @@ function animateCombat() {
   const c = state.combat;
   if (!c || state.screen !== 'combat') return;
   c.animId = requestAnimationFrame(animateCombat);
-  const dt = Math.min(c.clock ? c.clock.getDelta() : 0.016, 0.04);
+  const dt = Math.min(c.clock.getDelta(), 0.04);
   c.elapsed += dt;
-  if (!$('pause-menu').classList.contains('hidden')) {
+  if (state.completedMission || !$('pause-menu').classList.contains('hidden')) {
     c.renderer.render(c.scene, c.camera);
     return;
   }
@@ -797,6 +806,7 @@ function updateCombat(dt) {
     c.score += 1;
   }
 
+  c.fuel = Math.max(0, c.fuel - dt * (0.012 + c.throttle * 0.025 + (air ? 0.008 : 0)));
   c.actionCooldown = Math.max(0, c.actionCooldown - dt);
   c.waveTimer += dt;
   if (c.waveTimer > 22 && c.entities.filter(e => e.side === 'hostile' && !e.disabled).length < 5 && c.wave < 4) {
@@ -857,6 +867,7 @@ function updateHud() {
   $('hud-g').textContent = (1 + Math.abs(c.pitch) * 1.4 + Math.abs(c.roll) * 1.1).toFixed(1);
   $('hud-health').textContent = Math.round(c.health) + '%';
   $('hud-fuel').textContent = Math.round(c.fuel) + '%';
+  $('hud-score').parentElement.querySelector('.progress-track i').style.width = (clamp(c.score / c.mission.required, 0, 1) * 100) + '%';
   $('hud-score').textContent = c.score + ' / ' + c.mission.required;
   $('hud-unit').textContent = c.playerEntity.vehicle.name.toUpperCase();
   $('hud-command').textContent = c.command;
@@ -1039,7 +1050,7 @@ function onKeyDown(e) {
   if (e.code === 'Digit2') switchBranch('sea');
   if (e.code === 'Digit3') switchBranch('ground');
   if (e.code === 'KeyL') {
-    if (state.combat && state.vehicle.branch === 'air') {
+    if (state.combat && state.combat.playerEntity.vehicle.branch === 'air') {
       state.combat.speed *= 1.25;
       radio('DECK CONTROL', 'Launch assist sequence completed.');
       addEvent('Carrier launch assist used');
@@ -1071,6 +1082,7 @@ $('btn-commands').addEventListener('click', () => $('command-panel').classList.t
 $('btn-weather').addEventListener('click', cycleWeather);
 $('btn-engage').addEventListener('click', fireAction);
 $('btn-close-map').addEventListener('click', () => $('tactical-map').classList.add('hidden'));
+$('btn-command-close').addEventListener('click', () => $('command-panel').classList.add('hidden'));
 $('btn-resume').addEventListener('click', () => $('pause-menu').classList.add('hidden'));
 $('btn-rtb').addEventListener('click', () => {
   $('pause-menu').classList.add('hidden');
