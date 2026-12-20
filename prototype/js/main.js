@@ -683,7 +683,7 @@ function updateHangar() {
     select.addEventListener('change', () => {
       const values = Array.from(box.querySelectorAll('select')).map(s => s.value);
       state.loadout[state.vehicle.id] = values;
-      updateModuleStats();
+      updateHangar();
       save();
     });
     box.appendChild(row);
@@ -892,7 +892,7 @@ function startCombat() {
   const world = createCombatWorld();
   const c = {
     ...world, mission: state.mission, elapsed: 0, waveTimer: 0, wave: 1, score: 0,
-    actionCooldown: 0, command: 'ESCORT', weather: state.weather, timeOfDay: state.timeOfDay,
+    actionCooldown: 0, weaponCooldown: 0, weaponAmmo: {}, activeWeapon: null, selectedTargetId: null, projectiles: [], shieldTimer: 0, revealTimer: 0, command: 'ESCORT', weather: state.weather, timeOfDay: state.timeOfDay,
     health: 100, fuel: 100, depth: 0, targetDepth: 0, depthVelocity: 0, throttle: 0.55, heading: 0, pitch: 0, roll: 0, verticalSpeed: 0, yawRate: 0,
     speed: state.vehicle.speed * 0.62, altitude: state.vehicle.branch === 'air' ? 55 : 3,
     components: { propulsion: 100, controls: 100, structure: 100, power: 100 }, damageClock: 0, damageSmoke: null,
@@ -902,6 +902,7 @@ function startCombat() {
   state.combat = c;
   const posY = state.vehicle.branch === 'air' ? 55 : state.vehicle.branch === 'sea' ? 2 : 3;
   const playerMesh = createVehicle(state.vehicle.kind, 'friendly');
+  getEquippedGameWeapons(state.vehicle).forEach((name, index) => playerMesh.add(buildGameStoreVisual(name, index, state.vehicle)));
   const carrierDeckStart = state.mission.id === 'carrier' && state.vehicle.branch === 'air';
   playerMesh.position.set(0, carrierDeckStart ? 7.7 : (state.mission.id === 'undersea' ? -2.5 : posY), carrierDeckStart ? -126 : 70);
   if (carrierDeckStart) { c.speed = 0; c.catapultState = 'ready'; }
@@ -935,6 +936,7 @@ function startCombat() {
     const y = kind === 'jet' || kind === 'helo' ? rand(30, 90) : kind === 'ship' ? 1 : 3;
     addEntity(c, v, 'hostile', rand(-220, 220), y, rand(-520, -270), 'CONTACT ' + (i + 1));
   }
+  setupWeaponControls();
   applyEnvironment();
   const coldStart = document.querySelector('input[name="start"]:checked')?.value === 'cold';
   if (coldStart) {
@@ -1202,6 +1204,7 @@ function updateCarrierMotion(c) {
 }
 
 function updateDamageSystem(c, dt) {
+  if (c.shieldTimer > 0) { c.damageClock += dt; return; }
   c.damageClock += dt;
   const rough = state.weather === 'Squall' ? 1 : state.weather === 'Overcast' ? 0.35 : 0;
   if (rough && c.damageClock > 18 && Math.random() < dt * rough * 0.025) {
@@ -1308,6 +1311,15 @@ function updateCombat(dt) {
   c.throttle += (throttleTarget - c.throttle) * dt * 0.65;
   c.sonarCooldown = Math.max(0, c.sonarCooldown - dt);
   c.actionCooldown = Math.max(0, c.actionCooldown - dt);
+  c.weaponCooldown = Math.max(0, c.weaponCooldown - dt);
+  c.shieldTimer = Math.max(0, c.shieldTimer - dt);
+  c.revealTimer = Math.max(0, c.revealTimer - dt);
+  updateArcadeProjectiles(c, dt);
+  if (c.shieldVisual) {
+    c.shieldVisual.position.copy(c.player.position);
+    c.shieldVisual.visible = c.shieldTimer > 0;
+    if (c.shieldTimer <= 0) { c.scene.remove(c.shieldVisual); c.shieldVisual.geometry.dispose(); c.shieldVisual.material.dispose(); c.shieldVisual = null; }
+  }
 
   const deckSequence = c.catapultState === 'tension' || c.catapultState === 'run';
   if (branch === 'air' && vehicle.kind === 'helo') {
@@ -1384,11 +1396,144 @@ function updateHud() {
   $('hud-unit').textContent = c.playerEntity.vehicle.name.toUpperCase();
   $('hud-command').textContent = c.command;
   $('wave-label').textContent = 'WAVE ' + c.wave;
+  updateWeaponHud();
 }
 
+function setupWeaponControls() {
+  const c = state.combat;
+  if (!c) return;
+  const names = getEquippedGameWeapons(c.playerEntity.vehicle);
+  names.forEach(name => { if (c.weaponAmmo[name] === undefined) c.weaponAmmo[name] = weaponSpecs[name].ammo; });
+  c.activeWeapon = names.includes(c.activeWeapon) ? c.activeWeapon : (names[0] || 'Prism Dart');
+  const select = $('weapon-select');
+  if (select) {
+    select.innerHTML = names.map(name => '<option value="' + name + '">' + name.toUpperCase() + '</option>').join('');
+    select.value = c.activeWeapon;
+    select.onchange = () => { c.activeWeapon = select.value; updateWeaponHud(); };
+  }
+  updateWeaponHud();
+}
+function updateWeaponHud() {
+  const c = state.combat;
+  if (!c) return;
+  const spec = weaponSpecs[c.activeWeapon] || weaponSpecs['Prism Dart'];
+  const ammo = c.weaponAmmo[c.activeWeapon] ?? spec.ammo;
+  const status = $('weapon-status');
+  if (status) status.textContent = ammo + ' / ' + spec.ammo + ' • ' + spec.family;
+  const target = c.entities.find(entity => entity.id === c.selectedTargetId && !entity.disabled);
+  const targetStatus = $('target-status');
+  if (targetStatus) targetStatus.textContent = target ? 'CONTACT: ' + target.label : 'CONTACT: AUTO SELECT';
+}
+function getValidGameTargets(c, spec) {
+  const origin = c.player.position;
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(c.player.quaternion).normalize();
+  return c.entities.filter(entity => {
+    if (entity.side !== 'hostile' || entity.disabled || !entity.mesh.visible) return false;
+    const delta = entity.mesh.position.clone().sub(origin);
+    const distance = delta.length();
+    if (distance > spec.range || distance < 4) return false;
+    return delta.normalize().dot(forward) > -0.05;
+  }).sort((a, b) => origin.distanceTo(a.mesh.position) - origin.distanceTo(b.mesh.position));
+}
+function cycleGameTarget() {
+  const c = state.combat;
+  if (!c) return;
+  const spec = weaponSpecs[c.activeWeapon] || weaponSpecs['Prism Dart'];
+  const targets = getValidGameTargets(c, { ...spec, range: Math.max(spec.range, 520) });
+  if (!targets.length) {
+    c.selectedTargetId = null;
+    radio('SYSTEM', 'No game contacts in the current selection area.');
+  } else {
+    const index = targets.findIndex(target => target.id === c.selectedTargetId);
+    const next = targets[(index + 1) % targets.length];
+    c.selectedTargetId = next.id;
+    radio('SYSTEM', 'Game contact selected: ' + next.label + '.');
+  }
+  updateWeaponHud();
+}
+function damageGameContact(c, target, damage, radius) {
+  const hits = radius > 0
+    ? c.entities.filter(entity => entity.side === 'hostile' && !entity.disabled && entity.mesh.position.distanceTo(target.mesh.position) <= radius)
+    : [target];
+  hits.forEach(entity => {
+    entity.hp -= damage;
+    addEvent('Fictional game effect registered on ' + entity.label);
+    if (entity.hp <= 0) {
+      entity.disabled = true;
+      entity.mesh.visible = false;
+      c.score++;
+      radio('CONTROL', 'Game contact cleared.');
+    }
+  });
+}
+function launchArcadePulse(c, spec, target, spread = 0) {
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(c.player.quaternion).normalize();
+  const start = c.player.position.clone().add(forward.clone().multiplyScalar(4)).add(new THREE.Vector3(0, 0.35, 0));
+  const targetPosition = target ? target.mesh.position.clone() : start.clone().add(forward.clone().multiplyScalar(spec.range));
+  const direction = targetPosition.clone().sub(start).normalize();
+  direction.x += spread; direction.z -= Math.abs(spread) * 0.2; direction.normalize();
+  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(spec.family === 'ARC CAPSULE' ? 0.48 : 0.24, 1),
+    new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.94 }));
+  orb.position.copy(start); c.scene.add(orb);
+  c.projectiles.push({
+    mesh: orb, targetId: target?.id || null, direction, age: 0,
+    speed: spec.velocity, damage: spec.damage, radius: spec.radius || 0, arc: spec.arc || 0,
+    maxLife: Math.max(0.55, spec.range / Math.max(spec.velocity, 1)), family: spec.family
+  });
+}
+function updateArcadeProjectiles(c, dt) {
+  c.projectiles = c.projectiles.filter(projectile => {
+    projectile.age += dt;
+    const target = c.entities.find(entity => entity.id === projectile.targetId && !entity.disabled);
+    const delta = target ? target.mesh.position.clone().sub(projectile.mesh.position) : null;
+    const distance = delta ? delta.length() : Infinity;
+    const step = projectile.speed * dt;
+    if (target && projectile.family !== 'ARC CAPSULE' && distance > 0.01) {
+      projectile.direction.copy(delta.normalize());
+    }
+    projectile.mesh.position.addScaledVector(projectile.direction, step);
+    if (projectile.arc) projectile.mesh.position.y += Math.sin(Math.min(1, projectile.age / projectile.maxLife) * Math.PI) * projectile.arc * dt * 1.25;
+    const impact = target && distance <= step + 5;
+    const expired = projectile.age >= projectile.maxLife;
+    if (impact || expired) {
+      if (target && projectile.damage > 0 && (impact || projectile.family === 'ARC CAPSULE')) damageGameContact(c, target, projectile.damage, projectile.radius);
+      c.scene.remove(projectile.mesh); projectile.mesh.geometry.dispose(); projectile.mesh.material.dispose();
+      return false;
+    }
+    return true;
+  });
+}
 function fireAction() {
   const c = state.combat;
-  if (!c || c.actionCooldown > 0 || state.completedMission) return;
+  if (!c || c.weaponCooldown > 0 || state.completedMission) return;
+  const spec = weaponSpecs[c.activeWeapon] || weaponSpecs['Prism Dart'];
+  const ammo = c.weaponAmmo[c.activeWeapon] ?? spec.ammo;
+  if (ammo <= 0) { radio('SYSTEM', 'That fictional game store is empty.'); return; }
+  if (spec.utility === 'shield') {
+    c.shieldTimer = 3.5; c.weaponAmmo[c.activeWeapon] = ammo - 1; c.weaponCooldown = spec.cooldown;
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(3.8, 16, 12),
+      new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.12, wireframe: true }));
+    bubble.position.copy(c.player.position); c.scene.add(bubble); c.shieldVisual = bubble;
+    addEvent('Aegis game field activated'); radio('SYSTEM', 'Temporary game protection field active.');
+    updateWeaponHud(); return;
+  }
+  if (spec.utility === 'reveal') {
+    c.revealTimer = 5; c.weaponAmmo[c.activeWeapon] = ammo - 1; c.weaponCooldown = spec.cooldown;
+    addEvent('Echo contact highlight pulse emitted'); radio('SYSTEM', 'Game contacts highlighted temporarily.');
+    updateWeaponHud(); return;
+  }
+  const candidates = getValidGameTargets(c, spec);
+  const target = candidates.find(entity => entity.id === c.selectedTargetId) || candidates[0] || null;
+  if (!target) { radio('SYSTEM', 'No game contact available inside this fictional store range.'); return; }
+  c.weaponAmmo[c.activeWeapon] = ammo - 1;
+  c.weaponCooldown = spec.cooldown;
+  if (spec.burst) {
+    for (let i = 0; i < spec.burst; i++) launchArcadePulse(c, spec, target, (i - 1) * (spec.spread || 0));
+  } else launchArcadePulse(c, spec, target);
+  addEvent(c.activeWeapon + ' game effect launched toward ' + target.label);
+  radio('CONTROL', c.activeWeapon + ' selected. Game effect in progress.');
+  updateWeaponHud();
+}
   c.actionCooldown = 1.35;
   let nearest = null;
   let distance = Infinity;
@@ -1451,6 +1596,8 @@ function switchBranch(branch) {
   c.altitude = branch === 'air' ? mesh.position.y : (v.kind === 'sub' ? c.depth : 2);
   c.verticalSpeed = 0;
   c.depthVelocity = 0;
+  getEquippedGameWeapons(v).forEach((name, index) => mesh.add(buildGameStoreVisual(name, index, v)));
+  setupWeaponControls();
   $('hud-unit').textContent = v.name.toUpperCase();
   addEvent('Player switched to ' + v.name);
   radio('CONTROL', 'Vehicle control transferred.');
