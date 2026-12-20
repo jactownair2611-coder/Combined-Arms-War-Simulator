@@ -111,7 +111,9 @@ function gameStorePosition(vehicle, index) {
   if (vehicle.kind === 'sub') return new THREE.Vector3((index % 2 ? 1 : -1) * 1.15, 1.25, -5 + index * 3.2);
   if (vehicle.branch === 'ground') return new THREE.Vector3((index % 2 ? 1 : -1) * 1.45, 1.55, -1.1 + index * 0.8);
   if (vehicle.kind === 'helo') return new THREE.Vector3((index % 2 ? 1 : -1) * 1.2, -0.68, 0.55 + index * 0.25);
-  return new THREE.Vector3(((index % 4) - 1.5) * 1.65, -0.38, 0.85 + Math.floor(index / 4) * 0.65);
+  const side = index % 2 === 0 ? -1 : 1;
+  const station = Math.floor(index / 2);
+  return new THREE.Vector3(side * (2.2 + station * 1.25), -0.38, 0.85 + station * 0.65);
 }
 
 const defaults = {
@@ -689,7 +691,7 @@ function updateHangar() {
     box.appendChild(row);
   }
   const guide = $('hangar-weapon-guide');
-  if (guide) guide.innerHTML = '<b>FICTIONAL FITTING GUIDE</b><p>1. Pick a station and select an item approved for this vehicle branch. 2. The preview shows its cosmetic socket position. 3. Deploy, select an equipped store, then press FIRE / SPACE. Press C to cycle game contacts. All fitting rules are invented for this game.</p>';
+  if (guide) guide.innerHTML = '<b>FICTIONAL FITTING & USE GUIDE</b><p>1. Choose a numbered station and select a store or support item compatible with the current vehicle branch. 2. The preview socket is a fictional game attachment point; each slot holds one item. 3. Deploy and choose one of your equipped stores from the combat HUD (or press X to cycle). 4. Press C to cycle valid game contacts; the game assists by selecting the nearest eligible contact in the forward play area. 5. Press F or SPACE to activate the selected store. Ammo, cooldown, impact and range values are invented gameplay stats only.</p>';
   updateModuleStats();
 }
 
@@ -705,7 +707,7 @@ function updateModuleStats() {
   $('module-count').textContent = values.filter(v => v !== 'Clean').length + ' / ' + values.length;
   const weaponList = values.filter(name => weaponSpecs[name]).map(name => {
     const w = weaponSpecs[name];
-    return '<div class="weapon-spec-row"><b>' + name + '</b><span>' + w.family + ' • IMPACT ' + w.damage + ' • RANGE ' + (w.range || 'UTILITY') + ' G.U. • AMMO ' + w.ammo + '</span><small>' + w.role + ' • cooldown ' + w.cooldown.toFixed(2) + 's</small></div>';
+    return '<div class="weapon-spec-row"><b>' + name + '</b><span>' + w.family + ' • IMPACT ' + w.damage + ' • RANGE ' + (w.range || 'UTILITY') + ' G.U. • SPEED ' + (w.velocity || '—') + ' G.U./S • AMMO ' + w.ammo + '</span><small>' + w.role + ' • cooldown ' + w.cooldown.toFixed(2) + 's • game mass ' + modules[name].weight + ' kg' + (w.radius ? ' • effect radius ' + w.radius + ' G.U.' : '') + '</small></div>';
   }).join('');
   const panel = $('hangar-weapon-specs');
   if (panel) panel.innerHTML = weaponList || '<p class="muted">No fictional payload selected. Choose a game item above to see its invented stats.</p>';
