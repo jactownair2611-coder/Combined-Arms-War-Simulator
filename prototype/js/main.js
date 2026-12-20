@@ -645,6 +645,7 @@ function buildGameStoreVisual(name, index, vehicle) {
   }
   pod.position.copy(gameStorePosition(vehicle,index));
   pod.userData.storeName=name;
+  pod.userData.rotatingEmitter=name==='Bastion Turret';
   return pod;
 }
 function addHangarMissionModules(model, vehicle) {
@@ -894,7 +895,7 @@ function startCombat() {
   const world = createCombatWorld();
   const c = {
     ...world, mission: state.mission, elapsed: 0, waveTimer: 0, wave: 1, score: 0,
-    actionCooldown: 0, weaponCooldown: 0, weaponAmmo: {}, activeWeapon: null, selectedTargetId: null, projectiles: [], shieldTimer: 0, revealTimer: 0, command: 'ESCORT', weather: state.weather, timeOfDay: state.timeOfDay,
+    actionCooldown: 0, weaponCooldown: 0, weaponAmmo: {}, activeWeapon: null, selectedTargetId: null, projectiles: [], shieldTimer: 0, revealTimer: 0, revealMarkers: [], command: 'ESCORT', weather: state.weather, timeOfDay: state.timeOfDay,
     health: 100, fuel: 100, depth: 0, targetDepth: 0, depthVelocity: 0, throttle: 0.55, heading: 0, pitch: 0, roll: 0, verticalSpeed: 0, yawRate: 0,
     speed: state.vehicle.speed * 0.62, altitude: state.vehicle.branch === 'air' ? 55 : 3,
     components: { propulsion: 100, controls: 100, structure: 100, power: 100 }, damageClock: 0, damageSmoke: null,
@@ -1316,6 +1317,21 @@ function updateCombat(dt) {
   c.weaponCooldown = Math.max(0, c.weaponCooldown - dt);
   c.shieldTimer = Math.max(0, c.shieldTimer - dt);
   c.revealTimer = Math.max(0, c.revealTimer - dt);
+  if (c.revealTimer > 0) {
+    (c.revealMarkers || []).forEach(marker => {
+      const entity = c.entities.find(e => e.id === marker.entityId);
+      if (entity && !entity.disabled) { marker.mesh.position.copy(entity.mesh.position); marker.mesh.position.y += 3; marker.mesh.visible = true; }
+      else marker.mesh.visible = false;
+    });
+  } else clearRevealMarkers(c);
+  c.player.children.forEach(mount => {
+    if (!mount.userData?.rotatingEmitter) return;
+    const target = c.entities.find(e => e.id === c.selectedTargetId && !e.disabled);
+    if (target) {
+      const d = target.mesh.position.clone().sub(c.player.position);
+      mount.rotation.y = Math.atan2(d.x, -d.z) - c.player.rotation.y;
+    } else mount.rotation.y += dt * 0.55;
+  });
   updateArcadeProjectiles(c, dt);
   if (c.shieldVisual) {
     c.shieldVisual.position.copy(c.player.position);
@@ -1401,6 +1417,13 @@ function updateHud() {
   updateWeaponHud();
 }
 
+function clearRevealMarkers(c) {
+  if (!c.revealMarkers) return;
+  c.revealMarkers.forEach(marker => {
+    c.scene.remove(marker.mesh); marker.mesh.geometry.dispose(); marker.mesh.material.dispose();
+  });
+  c.revealMarkers = [];
+}
 function setupWeaponControls() {
   const c = state.combat;
   if (!c) return;
@@ -1520,8 +1543,15 @@ function fireAction() {
     updateWeaponHud(); return;
   }
   if (spec.utility === 'reveal') {
+    clearRevealMarkers(c);
     c.revealTimer = 5; c.weaponAmmo[c.activeWeapon] = ammo - 1; c.weaponCooldown = spec.cooldown;
-    addEvent('Echo contact highlight pulse emitted'); radio('SYSTEM', 'Game contacts highlighted temporarily.');
+    c.entities.filter(entity => entity.side === 'hostile' && !entity.disabled).forEach(entity => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.13, 7, 24),
+        new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.9 }));
+      ring.rotation.x = Math.PI / 2; ring.position.copy(entity.mesh.position); ring.position.y += 3;
+      c.scene.add(ring); c.revealMarkers.push({ mesh: ring, entityId: entity.id });
+    });
+    addEvent('Echo contact highlight pulse emitted'); radio('SYSTEM', 'Game contacts highlighted for a short duration.');
     updateWeaponHud(); return;
   }
   const candidates = getValidGameTargets(c, spec);
