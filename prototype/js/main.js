@@ -1534,31 +1534,6 @@ function fireAction() {
   radio('CONTROL', c.activeWeapon + ' selected. Game effect in progress.');
   updateWeaponHud();
 }
-  c.actionCooldown = 1.35;
-  let nearest = null;
-  let distance = Infinity;
-  c.entities.forEach(e => {
-    if (e.side !== 'hostile' || e.disabled) return;
-    const d = c.player.position.distanceTo(e.mesh.position);
-    if (d < distance) { distance = d; nearest = e; }
-  });
-  if (nearest && distance < 460) {
-    nearest.hp -= 34;
-    addEvent('Engagement action registered against ' + nearest.label);
-    if (nearest.hp <= 0) {
-      nearest.disabled = true;
-      nearest.mesh.visible = false;
-      c.score++;
-      radio('WINGMAN', 'Contact neutralized. Good effect.');
-      $('hud-status').textContent = 'CONTACT CLEARED';
-      setTimeout(() => { if (state.combat) $('hud-status').textContent = 'ON STATION'; }, 1600);
-    } else {
-      radio('CONTROL', 'Contact status updated.');
-    }
-  } else {
-    radio('SYSTEM', 'No game contact in the current engagement area.');
-  }
-}
 
 function setCommand(command) {
   if (!state.combat) return;
