@@ -19,9 +19,10 @@ Then open `http://localhost:8000`.
 
 - **Menu and deployment:** PLAY / DEPLOY, mission selection, briefing, hangar, and hot-start / cold-start profiles.
 - **Vehicle lineup:** Nine procedural vehicle types across air, sea, and ground, with orbit inspection.
-- **Higher-detail procedural geometry:** Tapered aircraft fuselage meshes, swept/extruded wing planforms, control-surface details, engine nacelles, cockpit glazing, gear, surface panel breaks, shaped ship hulls, deck fittings, submarine silhouette, tracked running gear, and turret groups.
+- **Distinct procedural vehicle families:** Carrier fighter with twin-tail details; broad-wing close-support aircraft with separate tail booms; utility helicopter cabin, windows, tail boom and skids; escort ship with stepped bridge and deck fittings; tapered submarine fairings and sail details; heavy tank with layered skirts; IFV troop compartment and rear access; and mobile support vehicle with a separate cab/equipment shelter. These are original illustrative game models, not blueprint-accurate replicas.
 - **Separate movement models:** Simplified aerodynamic lift/drag and stall behavior for aircraft; rotorcraft translation and vertical control; ship acceleration, yaw inertia, and wave-driven motion; submarine depth/buoyancy response; and tracked-vehicle steering / traction.
 - **Carrier deck challenge:** Visible deck rails, shuttle and arrestor-cable fittings; a timed shuttle run with player acceleration; a game-scale recovery corridor and cable-capture deceleration.
+- **Cosmetic mission modules:** Hangar display attachments for rescue winch, cargo sling, survey pod, sensor module, fictional decoy canister, inert training store, fuel module, and utility pod. Their station positions are visual layout only, not real-world mounting guidance. They do not implement real weapons.
 - **Generic component condition:** Propulsion, controls, structure, and power status readouts. Rough environmental conditions can trigger condition degradation, speed/control effects, and a smoke visual.
 - **Autonomous unit navigation:** Waypoint loops, formation-following, hold, return, local separation, and basic terrain avoidance.
 - **Undersea Search & Rescue:** A fictional locator-pulse search, emergency beacon confirmation, and transfer to a utility helicopter to complete the rescue.
@@ -53,7 +54,8 @@ Then open `http://localhost:8000`.
 
 ## Important limitations
 
-- **Models:** Geometry is procedural and visually improved, but it is not blueprint-accurate, photogrammetric, or authored to manufacturing drawings. Materials and markings are illustrative; detailed cockpit interiors and professional PBR texture sets remain future work.
+- **Models:** Geometry is more differentiated by vehicle family but remains procedural and illustrative. It is not blueprint-accurate, photogrammetric, or authored to manufacturing drawings. Materials and markings are illustrative; detailed cockpit interiors and professional PBR texture sets remain future work.
+- **Payloads:** Hangar modules are fictional/cosmetic or support-oriented attachments. The prototype does not provide real weapon specifications, real weapon firing or targeting simulations, or instructions for mounting or operating real weapons.
 - **Flight / naval / ground dynamics:** The models are game-scale approximations, not validated aerodynamic, hydrodynamic, suspension, or engineering solvers.
 - **Carrier operations:** The launch shuttle and arrestor capture have timed movement and deceleration, but the underlying deck challenge is intentionally fictionalized and does not reproduce real operational procedures or real-world carrier engineering.
 - **Damage:** The current model tracks generic subsystem condition and environmental wear. It does not simulate detailed physical failure propagation, component-specific impact vulnerability, or real-world attack targeting.
