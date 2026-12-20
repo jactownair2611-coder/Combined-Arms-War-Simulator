@@ -767,6 +767,7 @@ function startCombat() {
   $('hud-unit').textContent = state.vehicle.name.toUpperCase();
   $('hud-status').textContent = 'ON STATION';
   updateCombat(0);
+  recordReplayFrame(c);
   animateCombat();
 }
 
@@ -849,6 +850,24 @@ function updateAirframePhysics(c, dt, pitchInput, rollInput, turnInput) {
   c.player.rotation.set(c.pitch, c.heading, -c.roll);
   if (c.player.userData.controlSurfaces) c.player.userData.controlSurfaces.forEach(surface => { surface.rotation.x = pitchInput * 0.14; });
   if (c.player.userData.rotors) c.player.userData.rotors.forEach(r => { r.rotation.y += dt * (c.throttle * 18 + 4); });
+}
+
+function updateHelicopterPhysics(c, dt, pitchInput, rollInput, turnInput) {
+  const vehicle = c.playerEntity.vehicle;
+  const propulsion = c.components.propulsion / 100;
+  c.speed += ((vehicle.speed * c.throttle * propulsion) - c.speed) * dt * 0.16;
+  c.speed = Math.max(0, c.speed - (0.0014 * c.speed * c.speed + 0.04) * dt);
+  c.pitch = clamp(c.pitch + pitchInput * dt * 0.5 - c.pitch * dt * 0.6, -0.48, 0.48);
+  c.roll = clamp(c.roll + rollInput * dt * 0.7 - c.roll * dt * 0.7, -0.55, 0.55);
+  c.heading += turnInput * dt * 0.42;
+  c.verticalSpeed += ((state.keys.KeyR ? 5.5 : 0) - (state.keys.KeyC ? 5.5 : 0) - c.verticalSpeed * 1.8) * dt;
+  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
+  c.player.position.addScaledVector(forward, c.speed * dt * 0.13);
+  c.player.position.x += Math.sin(c.roll) * c.speed * dt * 0.035;
+  c.player.position.y = clamp(c.player.position.y + c.verticalSpeed * dt, 3, 300);
+  c.altitude = c.player.position.y;
+  c.player.rotation.set(c.pitch, c.heading, -c.roll);
+  if (c.player.userData.rotors) c.player.userData.rotors.forEach(r => { r.rotation.y += dt * (15 + c.throttle * 9); });
 }
 
 function updateSurfaceShipPhysics(c, dt, turnInput) {
@@ -1102,7 +1121,9 @@ function updateCombat(dt) {
   c.actionCooldown = Math.max(0, c.actionCooldown - dt);
 
   const deckSequence = c.catapultState === 'tension' || c.catapultState === 'run';
-  if (branch === 'air' && !deckSequence && !(c.catapultState === 'ready' && c.mission.id === 'carrier' && !c.recovered)) {
+  if (branch === 'air' && vehicle.kind === 'helo') {
+    updateHelicopterPhysics(c, dt, pitchInput, rollInput, turnInput);
+  } else if (branch === 'air' && !deckSequence && !(c.catapultState === 'ready' && c.mission.id === 'carrier' && !c.recovered)) {
     updateAirframePhysics(c, dt, pitchInput, rollInput, turnInput);
   } else if (branch === 'sea' && vehicle.kind === 'sub') {
     updateSubmarinePhysics(c, dt, turnInput);
@@ -1206,6 +1227,7 @@ function fireAction() {
 function setCommand(command) {
   if (!state.combat) return;
   state.combat.command = command;
+  state.combat.entities.filter(e => e.side === 'friendly').forEach(e => { e.command = command; });
   $('hud-command').textContent = command;
   $('command-panel').classList.add('hidden');
   radio('WINGMAN', 'Command acknowledged: ' + command + '.');
@@ -1216,20 +1238,27 @@ document.querySelectorAll('[data-command]').forEach(button => button.addEventLis
 function switchBranch(branch) {
   const c = state.combat;
   if (!c) return;
-  const v = vehicles.find(x => x.branch === branch);
+  let v;
+  if (c.mission.id === 'undersea' && branch === 'air') v = vehicleById('lift');
+  else if (c.mission.id === 'undersea' && branch === 'sea') v = vehicleById('sub');
+  else v = vehicles.find(x => x.branch === branch);
   if (!v) return;
   const pos = c.player.position.clone();
-  const old = c.player;
-  c.scene.remove(old);
+  c.scene.remove(c.player);
   const mesh = createVehicle(v.kind, 'friendly');
   mesh.position.copy(pos);
   mesh.rotation.y = c.heading;
+  if (v.kind === 'helo') mesh.position.y = Math.max(pos.y, 18);
+  if (v.kind === 'sub') mesh.position.y = Math.min(pos.y, 1.4);
   c.scene.add(mesh);
   c.player = mesh;
-  c.playerEntity = { mesh, vehicle: v, side: 'player', hp: c.health, label: 'PLAYER' };
-  c.speed = v.speed * (branch === 'air' ? 0.62 : 0.35);
-  c.altitude = branch === 'air' ? Math.max(pos.y, 40) : 2;
-  if (branch !== 'air') mesh.position.y = 2.5;
+  c.playerEntity = { id: 'player', mesh, vehicle: v, side: 'player', hp: c.health, label: 'PLAYER' };
+  state.vehicle = v;
+  state.selectedVehicle = v.id;
+  c.speed = v.speed * (branch === 'air' ? 0.44 : 0.32);
+  c.altitude = branch === 'air' ? mesh.position.y : (v.kind === 'sub' ? c.depth : 2);
+  c.verticalSpeed = 0;
+  c.depthVelocity = 0;
   $('hud-unit').textContent = v.name.toUpperCase();
   addEvent('Player switched to ' + v.name);
   radio('CONTROL', 'Vehicle control transferred.');
@@ -1299,38 +1328,141 @@ $('btn-close-debrief').addEventListener('click', () => {
   $('debrief').classList.add('hidden');
   showScreen('main-menu');
 });
+let replayRenderer = null;
+let replayCamera = null;
+let replayControls = null;
+let replayProgress = 1;
+let replayPlaying = false;
+let replayFrameHandle = 0;
+let replayLastStamp = 0;
+
+function replayObjectMap() {
+  const c = state.combat;
+  const map = new Map();
+  if (!c) return map;
+  map.set('player', c.player);
+  c.entities.forEach(entity => map.set(entity.id, entity.mesh));
+  return map;
+}
+
+function applyReplayProgress(progress) {
+  const c = state.combat;
+  if (!c || !state.replay.length) return;
+  replayProgress = clamp(progress, 0, 1);
+  const last = state.replay.length - 1;
+  const scaled = replayProgress * last;
+  const firstIndex = Math.floor(scaled);
+  const secondIndex = Math.min(last, firstIndex + 1);
+  const alpha = scaled - firstIndex;
+  const a = state.replay[firstIndex], b = state.replay[secondIndex];
+  const objects = replayObjectMap();
+  const bUnits = new Map(b.units.map(unit => [unit.id, unit]));
+  a.units.forEach(unitA => {
+    const object = objects.get(unitA.id);
+    const unitB = bUnits.get(unitA.id);
+    if (!object || !unitB) return;
+    object.visible = alpha < 0.5 ? unitA.visible : unitB.visible;
+    object.position.lerpVectors(new THREE.Vector3(...unitA.position), new THREE.Vector3(...unitB.position), alpha);
+    const qa = new THREE.Quaternion(...unitA.quaternion);
+    const qb = new THREE.Quaternion(...unitB.quaternion);
+    object.quaternion.copy(qa.slerp(qb, alpha));
+  });
+  $('replay-slider').value = String(Math.round(replayProgress * 100));
+  $('replay-time').textContent = 'T+' + fmt(a.t + (b.t - a.t) * alpha) + ' SEC • CONTACTS ' + a.score;
+  if (replayControls) replayControls.update();
+  if (replayRenderer) replayRenderer.render(c.scene, replayCamera);
+}
+
+function replayLoop(stamp) {
+  if (!replayPlaying || $('replay-overlay').classList.contains('hidden')) return;
+  if (!replayLastStamp) replayLastStamp = stamp;
+  const dt = Math.min(0.06, (stamp - replayLastStamp) / 1000);
+  replayLastStamp = stamp;
+  const duration = Math.max(1, state.replay[state.replay.length - 1].t - state.replay[0].t);
+  const rate = Number($('replay-speed').value) || 1;
+  replayProgress = Math.min(1, replayProgress + dt * rate / duration);
+  applyReplayProgress(replayProgress);
+  if (replayProgress >= 1) {
+    replayPlaying = false;
+    $('btn-replay-play').textContent = 'PLAY';
+    return;
+  }
+  replayFrameHandle = requestAnimationFrame(replayLoop);
+}
+
+function open3DReplay() {
+  const c = state.combat;
+  if (!c || !state.replay.length) {
+    $('replay-time').textContent = 'No replay frames were captured for this sortie.';
+    return;
+  }
+  replayPlaying = false;
+  cancelAnimationFrame(replayFrameHandle);
+  if (replayControls) replayControls.dispose();
+  if (replayRenderer) replayRenderer.dispose();
+  const canvas = $('replay-canvas');
+  const rect = canvas.getBoundingClientRect();
+  replayRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  replayRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+  replayRenderer.setSize(Math.max(320, rect.width), Math.max(180, rect.height), false);
+  replayCamera = new THREE.PerspectiveCamera(55, rect.width / Math.max(rect.height, 1), 0.1, 7000);
+  replayCamera.position.copy(c.player.position.clone().add(new THREE.Vector3(30, 28, 48)));
+  replayControls = new OrbitControls(replayCamera, canvas);
+  replayControls.enableDamping = true;
+  replayControls.target.copy(c.player.position);
+  replayProgress = 1;
+  $('btn-replay-play').textContent = 'PLAY';
+  applyReplayProgress(1);
+}
+
+function restoreLiveSceneAfterReplay() {
+  const c = state.combat;
+  if (!c || !state.replay.length) return;
+  const objects = replayObjectMap();
+  const finalFrame = state.replay[state.replay.length - 1];
+  finalFrame.units.forEach(unit => {
+    const object = objects.get(unit.id);
+    if (!object) return;
+    object.position.fromArray(unit.position);
+    object.quaternion.fromArray(unit.quaternion);
+    object.visible = unit.visible;
+  });
+}
+
 $('btn-open-replay').addEventListener('click', () => {
   $('debrief').classList.add('hidden');
   $('replay-overlay').classList.remove('hidden');
-  drawReplay(1);
+  open3DReplay();
+});
+$('btn-replay-play').addEventListener('click', () => {
+  if (!state.replay.length) return;
+  if (replayPlaying) {
+    replayPlaying = false;
+    cancelAnimationFrame(replayFrameHandle);
+    $('btn-replay-play').textContent = 'PLAY';
+  } else {
+    if (replayProgress >= 1) replayProgress = 0;
+    replayPlaying = true;
+    replayLastStamp = 0;
+    $('btn-replay-play').textContent = 'PAUSE';
+    replayFrameHandle = requestAnimationFrame(replayLoop);
+  }
+});
+$('replay-slider').addEventListener('input', e => {
+  replayPlaying = false;
+  cancelAnimationFrame(replayFrameHandle);
+  $('btn-replay-play').textContent = 'PLAY';
+  applyReplayProgress(Number(e.target.value) / 100);
 });
 
-function drawReplay(progress) {
-  const canvas = $('replay-canvas');
-  const ctx = canvas.getContext('2d');
-  canvas.width = 720; canvas.height = 360;
-  ctx.fillStyle = '#091522'; ctx.fillRect(0, 0, 720, 360);
-  ctx.strokeStyle = '#1e3a50';
-  for (let x = 0; x < 720; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 360); ctx.stroke(); }
-  for (let y = 0; y < 360; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(720, y); ctx.stroke(); }
-  if (!state.replay.length) return;
-  const max = Math.max(1, Math.floor((state.replay.length - 1) * progress));
-  const points = state.replay.slice(0, max + 1);
-  const minX = Math.min(...state.replay.map(p => p.x)), maxX = Math.max(...state.replay.map(p => p.x));
-  const minZ = Math.min(...state.replay.map(p => p.z)), maxZ = Math.max(...state.replay.map(p => p.z));
-  const sx = x => 40 + (x - minX) / Math.max(1, maxX - minX) * 640;
-  const sy = z => 35 + (z - minZ) / Math.max(1, maxZ - minZ) * 290;
-  ctx.strokeStyle = '#71cfff'; ctx.lineWidth = 2; ctx.beginPath();
-  points.forEach((p, i) => { if (i === 0) ctx.moveTo(sx(p.x), sy(p.z)); else ctx.lineTo(sx(p.x), sy(p.z)); });
-  ctx.stroke();
-  if (points.length) {
-    const p = points[points.length - 1];
-    ctx.fillStyle = '#f4d06f'; ctx.beginPath(); ctx.arc(sx(p.x), sy(p.z), 6, 0, Math.PI * 2); ctx.fill();
-    $('replay-time').textContent = 'T+' + fmt(p.t) + ' SEC • CONTACTS ' + p.score;
-  }
-}
-$('replay-slider').addEventListener('input', e => drawReplay(Number(e.target.value) / 100));
-$('btn-close-replay').addEventListener('click', () => $('replay-overlay').classList.add('hidden'));
+$('btn-close-replay').addEventListener('click', () => {
+  replayPlaying = false;
+  cancelAnimationFrame(replayFrameHandle);
+  $('replay-overlay').classList.add('hidden');
+  restoreLiveSceneAfterReplay();
+  if (replayControls) { replayControls.dispose(); replayControls = null; }
+  if (replayRenderer) { replayRenderer.dispose(); replayRenderer = null; }
+});
 
 /* ---------------- Input, pause, resize ---------------- */
 function onKeyDown(e) {
@@ -1346,16 +1478,11 @@ function onKeyDown(e) {
   if (e.code === 'KeyP') $('command-panel').classList.toggle('hidden');
   if (e.code === 'KeyF' || e.code === 'Space') fireAction();
   if (e.code === 'KeyT') cycleWeather();
+  if (e.code === 'KeyN') sonarSearch();
+  if (e.code === 'KeyL') beginDeckLaunch();
   if (e.code === 'Digit1') switchBranch('air');
   if (e.code === 'Digit2') switchBranch('sea');
   if (e.code === 'Digit3') switchBranch('ground');
-  if (e.code === 'KeyL') {
-    if (state.combat && state.combat.playerEntity.vehicle.branch === 'air') {
-      state.combat.speed *= 1.25;
-      radio('DECK CONTROL', 'Launch assist sequence completed.');
-      addEvent('Carrier launch assist used');
-    }
-  }
 }
 function onKeyUp(e) { state.keys[e.code] = false; }
 function onResize() {
@@ -1381,6 +1508,8 @@ $('btn-map').addEventListener('click', toggleMap);
 $('btn-commands').addEventListener('click', () => $('command-panel').classList.toggle('hidden'));
 $('btn-weather').addEventListener('click', cycleWeather);
 $('btn-engage').addEventListener('click', fireAction);
+$('btn-scan').addEventListener('click', sonarSearch);
+$('btn-deck').addEventListener('click', beginDeckLaunch);
 $('btn-close-map').addEventListener('click', () => $('tactical-map').classList.add('hidden'));
 $('btn-command-close').addEventListener('click', () => $('command-panel').classList.add('hidden'));
 $('btn-resume').addEventListener('click', () => $('pause-menu').classList.add('hidden'));
