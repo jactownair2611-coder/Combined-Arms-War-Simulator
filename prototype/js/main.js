@@ -1359,17 +1359,19 @@ function applyReplayProgress(progress) {
   const alpha = scaled - firstIndex;
   const a = state.replay[firstIndex], b = state.replay[secondIndex];
   const objects = replayObjectMap();
+  const aUnits = new Map(a.units.map(unit => [unit.id, unit]));
   const bUnits = new Map(b.units.map(unit => [unit.id, unit]));
-  a.units.forEach(unitA => {
-    const object = objects.get(unitA.id);
-    const unitB = bUnits.get(unitA.id);
-    if (!object || !unitB) return;
-    object.visible = alpha < 0.5 ? unitA.visible : unitB.visible;
-    object.position.lerpVectors(new THREE.Vector3(...unitA.position), new THREE.Vector3(...unitB.position), alpha);
-    const qa = new THREE.Quaternion(...unitA.quaternion);
-    const qb = new THREE.Quaternion(...unitB.quaternion);
+  objects.forEach((object, id) => {
+    const unitA = aUnits.get(id), unitB = bUnits.get(id);
+    if (!unitA && !unitB) { object.visible = false; return; }
+    const from = unitA || unitB, to = unitB || unitA;
+    object.visible = alpha < 0.5 ? from.visible : to.visible;
+    object.position.lerpVectors(new THREE.Vector3(...from.position), new THREE.Vector3(...to.position), alpha);
+    const qa = new THREE.Quaternion(...from.quaternion);
+    const qb = new THREE.Quaternion(...to.quaternion);
     object.quaternion.copy(qa.slerp(qb, alpha));
   });
+  if (replayPlaying && replayControls) replayControls.target.lerp(c.player.position, 0.12);
   $('replay-slider').value = String(Math.round(replayProgress * 100));
   $('replay-time').textContent = 'T+' + fmt(a.t + (b.t - a.t) * alpha) + ' SEC • CONTACTS ' + a.score;
   if (replayControls) replayControls.update();
