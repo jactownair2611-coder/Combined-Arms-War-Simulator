@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Combined-Arms War Simulator – Prototype</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- ========== MAIN MENU ========== -->
+  <div id="main-menu" class="screen active">
+    <div class="menu-bg"></div>
+    <div class="menu-content">
+      <h1 class="title">COMBINED-ARMS<br><span>WAR SIMULATOR</span></h1>
+      <p class="subtitle">High-Fidelity Combat Prototype</p>
+      <button id="btn-play" class="btn primary large">PLAY / DEPLOY</button>
+      <div class="menu-buttons">
+        <button id="btn-missions" class="btn">Mission Select</button>
+        <button id="btn-hangar" class="btn">Hangar / Drydock</button>
+        <button id="btn-options" class="btn">Options</button>
+      </div>
+      <p class="version">Prototype v0.1 • Design Document Complete</p>
+    </div>
+  </div>
+
+  <!-- ========== MISSION SELECT ========== -->
+  <div id="mission-select" class="screen">
+    <div class="panel">
+      <h2>Mission Select</h2>
+      <div class="mission-list" id="mission-list">
+        <!-- populated by JS -->
+      </div>
+      <div class="panel-actions">
+        <button id="btn-back-missions" class="btn">Back</button>
+        <button id="btn-deploy-mission" class="btn primary" disabled>Deploy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== HANGAR ========== -->
+  <div id="hangar" class="screen">
+    <div class="hangar-layout">
+      <div class="hangar-view">
+        <canvas id="hangar-canvas"></canvas>
+        <div class="hangar-label">F/A-18E Super Hornet • Interactive Inspection</div>
+      </div>
+      <div class="hangar-sidebar">
+        <h2>Loadout</h2>
+        <div class="hardpoints" id="hardpoints">
+          <!-- populated by JS -->
+        </div>
+        <div class="performance">
+          <h3>Performance Impact</h3>
+          <div id="perf-stats">
+            <div>Weight: <span id="stat-weight">--</span> kg</div>
+            <div>Thrust/Weight: <span id="stat-twr">--</span></div>
+            <div>Climb Rate: <span id="stat-climb">--</span> m/s</div>
+            <div>Turn Rate: <span id="stat-turn">--</span> °/s</div>
+            <div>Fuel Burn: <span id="stat-fuel">--</span></div>
+            <div>RCS Impact: <span id="stat-rcs">--</span></div>
+          </div>
+        </div>
+        <div class="panel-actions">
+          <button id="btn-back-hangar" class="btn">Back</button>
+          <button id="btn-deploy-hangar" class="btn primary">Deploy with Loadout</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== BRIEFING ========== -->
+  <div id="briefing" class="screen">
+    <div class="panel briefing-panel">
+      <h2 id="brief-title">Mission Briefing</h2>
+      <div id="brief-content"></div>
+      <div class="start-options">
+        <label><input type="radio" name="start" value="hot" checked> Hot Start (Immediate)</label>
+        <label><input type="radio" name="start" value="cold"> Cold & Dark Startup</label>
+      </div>
+      <div class="panel-actions">
+        <button id="btn-back-brief" class="btn">Back</button>
+        <button id="btn-launch" class="btn primary large">LAUNCH INTO COMBAT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== COMBAT SCENE ========== -->
+  <div id="combat" class="screen">
+    <canvas id="combat-canvas"></canvas>
+
+    <!-- Diegetic-style HUD -->
+    <div id="hud">
+      <div class="hud-top">
+        <div class="hud-box">SPD <span id="hud-spd">0</span></div>
+        <div class="hud-box">ALT <span id="hud-alt">0</span></div>
+        <div class="hud-box">HDG <span id="hud-hdg">000</span></div>
+        <div class="hud-box">G <span id="hud-g">1.0</span></div>
+        <div class="hud-box">FUEL <span id="hud-fuel">100%</span></div>
+      </div>
+      <div class="hud-center">
+        <div id="velocity-vector"></div>
+        <div id="pitch-ladder"></div>
+      </div>
+      <div class="hud-bottom">
+        <div class="hud-box">WPN <span id="hud-wpn">AIM-120 ×4</span></div>
+        <div class="hud-box">FLR <span id="hud-flares">30</span></div>
+        <div class="hud-box">CHF <span id="hud-chaff">30</span></div>
+        <div class="hud-box" id="hud-status">READY</div>
+      </div>
+      <div id="rwr" class="rwr-circle">
+        <div class="rwr-label">RWR</div>
+      </div>
+      <div id="radio-log"></div>
+    </div>
+
+    <!-- Controls hint -->
+    <div id="controls-hint">
+      WASD / Arrows: Pitch/Roll &nbsp;|&nbsp; Q/E: Yaw &nbsp;|&nbsp; Shift: Afterburner &nbsp;|&nbsp; Space: Fire &nbsp;|&nbsp; C: Countermeasures &nbsp;|&nbsp; M: Tactical Map &nbsp;|&nbsp; Esc: Menu
+    </div>
+
+    <!-- Tactical Map Overlay -->
+    <div id="tactical-map" class="overlay hidden">
+      <h3>Tactical Data Link (Link-16 Style)</h3>
+      <canvas id="map-canvas"></canvas>
+      <button id="btn-close-map" class="btn">Close (M)</button>
+    </div>
+
+    <!-- Pause / Menu -->
+    <div id="pause-menu" class="overlay hidden">
+      <h2>Paused</h2>
+      <button id="btn-resume" class="btn primary">Resume</button>
+      <button id="btn-rtb" class="btn">Return to Main Menu</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
