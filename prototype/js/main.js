@@ -714,7 +714,7 @@ function startCombat() {
   const c = {
     ...world, mission: state.mission, elapsed: 0, waveTimer: 0, wave: 1, score: 0,
     actionCooldown: 0, command: 'ESCORT', weather: state.weather, timeOfDay: state.timeOfDay,
-    health: 100, fuel: 100, depth: 0, depthVelocity: 0, throttle: 0.55, heading: 0, pitch: 0, roll: 0, verticalSpeed: 0, yawRate: 0,
+    health: 100, fuel: 100, depth: 0, targetDepth: 0, depthVelocity: 0, throttle: 0.55, heading: 0, pitch: 0, roll: 0, verticalSpeed: 0, yawRate: 0,
     speed: state.vehicle.speed * 0.62, altitude: state.vehicle.branch === 'air' ? 55 : 3,
     components: { propulsion: 100, controls: 100, structure: 100, power: 100 }, damageClock: 0, damageSmoke: null,
     entities: [], player: null, animId: 0, clock: new THREE.Clock(), lastSnapshot: 0, recovered: false,
@@ -897,7 +897,8 @@ function updateSubmarinePhysics(c, dt, turnInput) {
   c.yawRate += (turnInput * 0.09 - c.yawRate * 0.65) * dt;
   c.heading += c.yawRate * dt;
   const diveInput = (state.keys.KeyV ? 1 : 0) - (state.keys.KeyB ? 1 : 0);
-  c.depthVelocity += (diveInput * 4.5 - c.depthVelocity * 0.8 - (c.depth - 25) * 0.012) * dt;
+  c.targetDepth = clamp(c.targetDepth + diveInput * dt * 5.5, 0, 180);
+  c.depthVelocity += ((c.targetDepth - c.depth) * 0.72 - c.depthVelocity * 1.35) * dt;
   c.depth = clamp(c.depth + c.depthVelocity * dt, 0, 180);
   const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
   c.player.position.addScaledVector(forward, c.speed * dt * 0.12);
@@ -1012,6 +1013,13 @@ function applySystemWear(c, amount, reason) {
   c.damageSmoke.visible = true;
   addEvent('Environmental stress affected ' + key + ' subsystem');
   radio('SYSTEM', reason || 'A subsystem condition warning has been recorded.');
+}
+
+function updateCarrierMotion(c) {
+  const amplitude = state.weather === 'Squall' ? 1.6 : state.weather === 'Overcast' ? 1.0 : 0.55;
+  c.carrier.position.y = 4 + Math.sin(c.elapsed * 0.72) * 0.24 * amplitude;
+  c.carrier.rotation.x = Math.sin(c.elapsed * 0.61) * 0.009 * amplitude;
+  c.carrier.rotation.z = Math.sin(c.elapsed * 0.49) * 0.014 * amplitude;
 }
 
 function updateDamageSystem(c, dt) {
@@ -1135,6 +1143,7 @@ function updateCombat(dt) {
     updateTrackedPhysics(c, dt, turnInput, pitchInput);
   }
 
+  updateCarrierMotion(c);
   updateCarrierOperations(c, dt);
   updateAutonomousUnits(c, dt);
   updateDamageSystem(c, dt);
@@ -1183,7 +1192,8 @@ function updateHud() {
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(c.player.quaternion);
   const heading = (Math.atan2(forward.x, -forward.z) * 180 / Math.PI + 360) % 360;
   $('hud-speed').textContent = fmt(c.speed * (c.playerEntity.vehicle.branch === 'air' ? 1.94 : 1.94));
-  $('hud-altitude').textContent = c.playerEntity.vehicle.branch === 'sea' ? fmt(c.depth * -1) : c.playerEntity.vehicle.branch === 'ground' ? 'GROUND' : fmt(c.altitude * 3.28);
+  $('hud-altitude').textContent = c.playerEntity.vehicle.kind === 'sub' ? fmt(c.depth) : c.playerEntity.vehicle.branch === 'sea' ? 'SURFACE' : c.playerEntity.vehicle.branch === 'ground' ? 'GROUND' : fmt(c.altitude * 3.28);
+  $('hud-depth').textContent = c.playerEntity.vehicle.kind === 'sub' ? 'DEPTH ' + Math.round(c.depth) + ' m' : 'SURFACE / ALTITUDE';
   $('hud-heading').textContent = String(Math.round(heading)).padStart(3, '0');
   $('hud-g').textContent = (1 + Math.abs(c.pitch) * 1.4 + Math.abs(c.roll) * 1.1).toFixed(1);
   $('hud-health').textContent = Math.round(c.health) + '%';
@@ -1295,6 +1305,7 @@ function drawMap() {
     if (e.disabled || !e.mesh.visible) return;
     dot(e.mesh.position.x, e.mesh.position.z, e.side === 'hostile' ? '#f07167' : '#58a6d5', e.side === 'hostile' ? 'C' + (i + 1) : 'A' + (i + 1));
   });
+  if (c.beaconFound && c.beaconPosition) dot(c.beaconPosition.x, c.beaconPosition.z, '#e0bd72', 'RESCUE');
   ctx.fillStyle = '#8dbbd1';
   ctx.font = '11px monospace';
   ctx.fillText('THEATER PICTURE // GAME CONTACTS', 18, 22);
