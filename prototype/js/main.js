@@ -76,8 +76,43 @@ const modules = {
   'Decoy canister': { weight: 130, drag: 0.05, label: 'Fictional defensive visual-effect module' },
   'Training store': { weight: 160, drag: 0.04, label: 'Inert nonfunctional training shape' },
   'Cargo sling': { weight: 210, drag: 0.09, label: 'Utility cargo attachment' },
-  'Utility pod': { weight: 140, drag: 0.06, label: 'Utility equipment' }
+  'Utility pod': { weight: 140, drag: 0.06, label: 'Utility equipment' },
+  'Prism Dart': { weight: 115, drag: 0.025, label: 'Fictional seeker orb payload' },
+  'Comet Capsule': { weight: 175, drag: 0.045, label: 'Fictional arcing energy capsule' },
+  'Arc Repeater': { weight: 205, drag: 0.06, label: 'Fictional rapid-pulse emitter' },
+  'Nova Fan': { weight: 190, drag: 0.055, label: 'Fictional multi-pulse burst pod' },
+  'Bastion Turret': { weight: 310, drag: 0.09, label: 'Fictional remote pulse turret' },
+  'Aegis Projector': { weight: 165, drag: 0.035, label: 'Fictional short-duration shield projector' },
+  'Tidal Pulse': { weight: 225, drag: 0.07, label: 'Fictional maritime pulse charge' },
+  'Echo Beacon': { weight: 120, drag: 0.025, label: 'Fictional contact-reveal beacon' }
 };
+
+const weaponSpecs = {
+  'Prism Dart': { family: 'SEEKER ORB', role: 'Single-target arcade pulse', damage: 36, range: 360, velocity: 220, cooldown: 1.25, ammo: 8, color: 0x70d9ff, branches: ['air','sea','ground'] },
+  'Comet Capsule': { family: 'ARC CAPSULE', role: 'Arcing area-effect pulse', damage: 48, range: 230, velocity: 115, cooldown: 2.9, ammo: 5, color: 0xffc46b, branches: ['air','sea','ground'], radius: 24, arc: 15 },
+  'Arc Repeater': { family: 'PULSE EMITTER', role: 'Fast single pulse', damage: 12, range: 255, velocity: 390, cooldown: 0.24, ammo: 80, color: 0x9dffc8, branches: ['air','sea','ground'] },
+  'Nova Fan': { family: 'BURST POD', role: 'Three-pulse arcade spread', damage: 13, range: 225, velocity: 300, cooldown: 1.15, ammo: 24, color: 0xe6a6ff, branches: ['air','sea','ground'], burst: 3, spread: 0.12 },
+  'Bastion Turret': { family: 'REMOTE PULSE TURRET', role: 'Slower heavy pulse', damage: 25, range: 205, velocity: 250, cooldown: 1.5, ammo: 24, color: 0xff927e, branches: ['sea','ground'], radius: 3 },
+  'Aegis Projector': { family: 'DEFENSE FIELD', role: 'Briefly blocks environmental wear', damage: 0, range: 0, velocity: 0, cooldown: 8, ammo: 4, color: 0x8ee9ff, branches: ['air','sea','ground'], utility: 'shield' },
+  'Tidal Pulse': { family: 'MARITIME PULSE', role: 'Water-only contact pulse', damage: 31, range: 285, velocity: 185, cooldown: 2.1, ammo: 7, color: 0x69baff, branches: ['sea'], radius: 12 },
+  'Echo Beacon': { family: 'REVEAL PULSE', role: 'Temporarily highlights game contacts', damage: 0, range: 0, velocity: 0, cooldown: 6, ammo: 5, color: 0x7be4d0, branches: ['sea','air'], utility: 'reveal' }
+};
+const branchDefaultStores = { air: ['Prism Dart','Arc Repeater'], sea: ['Tidal Pulse','Bastion Turret'], ground: ['Arc Repeater','Bastion Turret'] };
+function compatibleHangarItems(vehicle) {
+  const support = ['Clean','Fuel module','Sensor module','Rescue winch','Survey pod','Decoy canister','Training store','Cargo sling','Utility pod'];
+  return [...support, ...Object.keys(weaponSpecs).filter(n => weaponSpecs[n].branches.includes(vehicle.branch))];
+}
+function getEquippedGameWeapons(vehicle) {
+  const selected = (state.loadout[vehicle.id] || []).filter(n => weaponSpecs[n] && weaponSpecs[n].branches.includes(vehicle.branch));
+  return selected.length ? [...new Set(selected)] : [...(branchDefaultStores[vehicle.branch] || ['Prism Dart'])];
+}
+function gameStorePosition(vehicle, index) {
+  if (vehicle.kind === 'carrier' || vehicle.kind === 'ship') return new THREE.Vector3((index % 2 ? 1 : -1) * (vehicle.kind === 'carrier' ? 7.8 : 3.8), 2.1, -8 + index * 4.8);
+  if (vehicle.kind === 'sub') return new THREE.Vector3((index % 2 ? 1 : -1) * 1.15, 1.25, -5 + index * 3.2);
+  if (vehicle.branch === 'ground') return new THREE.Vector3((index % 2 ? 1 : -1) * 1.45, 1.55, -1.1 + index * 0.8);
+  if (vehicle.kind === 'helo') return new THREE.Vector3((index % 2 ? 1 : -1) * 1.2, -0.68, 0.55 + index * 0.25);
+  return new THREE.Vector3(((index % 4) - 1.5) * 1.65, -0.38, 0.85 + Math.floor(index / 4) * 0.65);
+}
 
 const defaults = {
   selectedMission: 'carrier',
@@ -580,36 +615,38 @@ function initHangar() {
   animateHangar();
 }
 
+function buildGameStoreVisual(name, index, vehicle) {
+  const pod = new THREE.Group();
+  const colors = { 'Prism Dart':0x55c8ef,'Comet Capsule':0xffb55e,'Arc Repeater':0x83e1a8,'Nova Fan':0xc99be9,'Bastion Turret':0xe58a78,'Aegis Projector':0x79d6ef,'Tidal Pulse':0x5d9fea,'Echo Beacon':0x69d2bf,'Rescue winch':0xb7a77b,'Cargo sling':0x8b785d,'Sensor module':0x4d8296,'Survey pod':0x6f9a9c };
+  const mat = material(colors[name] || 0x72818a, 0.45, 0.55);
+  const dark = material(0x202b34, 0.65, 0.4);
+  if (name === 'Bastion Turret') {
+    pod.add(new THREE.Mesh(new THREE.CylinderGeometry(0.48,0.58,0.24,16),dark));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.42,14,10),mat); dome.position.y=0.28; pod.add(dome);
+    addBox(pod,[0.22,0.2,0.9],[0,0.34,-0.58],mat);
+  } else if (name === 'Arc Repeater') {
+    addBox(pod,[0.55,0.35,1.05],[0,0,0],mat);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.055,7,12),mat); ring.position.z=-0.55; pod.add(ring);
+  } else if (name === 'Aegis Projector') {
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.11,8,20),mat); ring.rotation.x=Math.PI/2; pod.add(ring);
+    const core=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,10),mat); core.position.y=0.2; pod.add(core);
+  } else if (name === 'Nova Fan') {
+    for(let k=-1;k<=1;k++){const orb=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,8),mat);orb.position.set(k*0.32,0.1,-0.1);pod.add(orb);}
+    addBox(pod,[1.05,0.14,0.42],[0,-0.08,0.2],dark);
+  } else if (name === 'Sensor module' || name === 'Survey pod' || name === 'Echo Beacon') {
+    const shell=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.3,1.45,12),mat);shell.rotation.x=Math.PI/2;pod.add(shell);
+    const lens=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,8),mat);lens.position.z=-0.72;pod.add(lens);
+  } else {
+    const radius=name==='Comet Capsule'?0.34:0.22;
+    const shell=new THREE.Mesh(new THREE.CapsuleGeometry(radius,name==='Comet Capsule'?0.9:0.7,4,9),mat);shell.rotation.x=Math.PI/2;pod.add(shell);
+    addBox(pod,[0.42,0.08,0.24],[0,0.16,0.12],dark);
+  }
+  pod.position.copy(gameStorePosition(vehicle,index));
+  pod.userData.storeName=name;
+  return pod;
+}
 function addHangarMissionModules(model, vehicle) {
-  const values = state.loadout[vehicle.id] || [];
-  const colors = { 'Fuel module': 0x526f7e, 'Sensor module': 0x4d8296, 'Rescue winch': 0xb7a77b, 'Survey pod': 0x6f9a9c, 'Decoy canister': 0x9a8a70, 'Training store': 0x9da5a8, 'Cargo sling': 0x8b785d, 'Utility pod': 0x718b8d };
-  values.forEach((name, index) => {
-    if (!name || name === 'Clean') return;
-    const pod = new THREE.Group();
-    const mat = material(colors[name] || 0x72818a, 0.45, 0.55);
-    if (name === 'Rescue winch' || name === 'Cargo sling') {
-      addBox(pod, [0.32, 0.28, 0.55], [0, 0, 0], mat);
-      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 8), material(0x20282e, 0.2, 0.8));
-      cable.position.y = -0.65; pod.add(cable);
-      if (name === 'Rescue winch') {
-        const hook = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 12), mat);
-        hook.position.y = -1.25; pod.add(hook);
-      }
-    } else if (name === 'Sensor module' || name === 'Survey pod') {
-      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.45, 12), mat);
-      shell.rotation.x = Math.PI / 2; pod.add(shell);
-      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), material(0x5bb4c8, 0.25, 0.15));
-      lens.position.z = -0.72; pod.add(lens);
-    } else {
-      const shell = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.95, 4, 8), mat);
-      shell.rotation.x = Math.PI / 2; pod.add(shell);
-      addBox(pod, [0.45, 0.08, 0.3], [0, 0.19, 0], material(0x202b34, 0.65, 0.4));
-    }
-    // Cosmetic display positions only; these are not real mounting instructions.
-    const stationX = ((index % 4) - 1.5) * 1.45;
-    pod.position.set(stationX, vehicle.kind === 'helo' ? -0.9 : -0.36, vehicle.kind === 'helo' ? 0.5 : 0.9);
-    model.add(pod);
-  });
+  (state.loadout[vehicle.id] || []).forEach((name,index) => { if(name && name!=='Clean') model.add(buildGameStoreVisual(name,index,vehicle)); });
 }
 
 function updateHangar() {
@@ -634,11 +671,14 @@ function updateHangar() {
   box.innerHTML = '';
   hangarModuleValues = [];
   const current = state.loadout[state.vehicle.id] || [];
+  const choices = compatibleHangarItems(state.vehicle);
+  const fallback = branchDefaultStores[state.vehicle.branch]?.[0] || 'Prism Dart';
   for (let i = 0; i < state.vehicle.slots; i++) {
     const row = document.createElement('label');
     row.className = 'module-row';
-    row.innerHTML = '<span>STATION ' + String(i + 1).padStart(2, '0') + '</span><select aria-label="Mission module station ' + (i + 1) + '">' +
-      Object.keys(modules).map(name => '<option value="' + name + '"' + ((current[i] || (i === 0 ? 'Fuel module' : 'Clean')) === name ? ' selected' : '') + '>' + name + '</option>').join('') + '</select>';
+    const selected = choices.includes(current[i]) ? current[i] : (i === 0 ? fallback : 'Clean');
+    row.innerHTML = '<span>STATION ' + String(i + 1).padStart(2, '0') + '</span><select aria-label="Fictional game attachment station ' + (i + 1) + '">' +
+      choices.map(name => '<option value="' + name + '"' + (selected === name ? ' selected' : '') + '>' + name + '</option>').join('') + '</select>';
     const select = row.querySelector('select');
     select.addEventListener('change', () => {
       const values = Array.from(box.querySelectorAll('select')).map(s => s.value);
@@ -648,6 +688,8 @@ function updateHangar() {
     });
     box.appendChild(row);
   }
+  const guide = $('hangar-weapon-guide');
+  if (guide) guide.innerHTML = '<b>FICTIONAL FITTING GUIDE</b><p>1. Pick a station and select an item approved for this vehicle branch. 2. The preview shows its cosmetic socket position. 3. Deploy, select an equipped store, then press FIRE / SPACE. Press C to cycle game contacts. All fitting rules are invented for this game.</p>';
   updateModuleStats();
 }
 
@@ -661,6 +703,12 @@ function updateModuleStats() {
   $('module-speed').textContent = fmt(speed) + (state.vehicle.branch === 'air' ? ' m/s' : ' km/h');
   $('module-endurance').textContent = (1 + mass / Math.max(state.vehicle.empty, 1) * 0.4).toFixed(2) + 'x';
   $('module-count').textContent = values.filter(v => v !== 'Clean').length + ' / ' + values.length;
+  const weaponList = values.filter(name => weaponSpecs[name]).map(name => {
+    const w = weaponSpecs[name];
+    return '<div class="weapon-spec-row"><b>' + name + '</b><span>' + w.family + ' • IMPACT ' + w.damage + ' • RANGE ' + (w.range || 'UTILITY') + ' G.U. • AMMO ' + w.ammo + '</span><small>' + w.role + ' • cooldown ' + w.cooldown.toFixed(2) + 's</small></div>';
+  }).join('');
+  const panel = $('hangar-weapon-specs');
+  if (panel) panel.innerHTML = weaponList || '<p class="muted">No fictional payload selected. Choose a game item above to see its invented stats.</p>';
   const ratio = state.vehicle.branch === 'air' ? (state.vehicle.thrust / Math.max(total * 9.81, 1)).toFixed(2) : '—';
   $('module-ratio').textContent = ratio;
   state.loadout[state.vehicle.id] = values;
