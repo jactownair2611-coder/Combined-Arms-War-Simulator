@@ -1046,7 +1046,7 @@ function updateHelicopterPhysics(c, dt, pitchInput, rollInput, turnInput) {
   c.pitch = clamp(c.pitch + pitchInput * dt * 0.5 - c.pitch * dt * 0.6, -0.48, 0.48);
   c.roll = clamp(c.roll + rollInput * dt * 0.7 - c.roll * dt * 0.7, -0.55, 0.55);
   c.heading += turnInput * dt * 0.42;
-  c.verticalSpeed += ((state.keys.KeyR ? 5.5 : 0) - (state.keys.KeyC ? 5.5 : 0) - c.verticalSpeed * 1.8) * dt;
+  c.verticalSpeed += ((state.keys.KeyR ? 5.5 : 0) - (state.keys.KeyY ? 5.5 : 0) - c.verticalSpeed * 1.8) * dt;
   const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.heading);
   c.player.position.addScaledVector(forward, c.speed * dt * 0.13);
   c.player.position.x += Math.sin(c.roll) * c.speed * dt * 0.035;
@@ -1828,7 +1828,7 @@ function onKeyDown(e) {
   if (e.code === 'KeyF' || e.code === 'Space') fireAction();
   if (e.code === 'KeyT') cycleWeather();
   if (e.code === 'KeyN') sonarSearch();
-  if (e.code === 'KeyC') cycleGameTarget();
+  if (e.code === 'KeyY') cycleGameTarget();
   if (e.code === 'KeyX') cycleGameWeapon();
   if (e.code === 'KeyL') beginDeckLaunch();
   if (e.code === 'Digit1') switchBranch('air');
